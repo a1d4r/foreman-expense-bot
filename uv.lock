@@ -782,7 +782,7 @@ dev = [
     { name = "pytest-alembic" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
-    { name = "pytest-mock-resources", extra = ["docker"] },
+    { name = "pytest-mock-resources", extra = ["docker", "redis"] },
     { name = "ruff" },
     { name = "safety" },
     { name = "typeguard" },
@@ -813,7 +813,7 @@ dev = [
     { name = "pytest-alembic", specifier = ">=0.12.1" },
     { name = "pytest-asyncio", specifier = ">=1.3.0" },
     { name = "pytest-cov", specifier = ">=6.3.0,<7" },
-    { name = "pytest-mock-resources", extras = ["docker"], specifier = ">=2.12.4" },
+    { name = "pytest-mock-resources", extras = ["docker", "redis"], specifier = ">=2.12.4" },
     { name = "ruff", specifier = ">=0.12.12,<0.13" },
     { name = "safety", specifier = ">=3.7.0,<4" },
     { name = "typeguard", specifier = ">=4.5.1,<5" },
@@ -2337,6 +2337,11 @@ wheels = [
 docker = [
     { name = "filelock" },
     { name = "python-on-whales" },
+]
+redis = [
+    { name = "filelock" },
+    { name = "python-on-whales" },
+    { name = "redis" },
 ]
 
 [[package]]

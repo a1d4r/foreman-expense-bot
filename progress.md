@@ -78,3 +78,18 @@ Each entry: date, task ID, agent summary, status.
 - TC003 per-file-ignore для моделей (datetime нужен в runtime для SQLAlchemy)
 - Миграция пересоздана с учётом всех изменений (`3473768cf312`)
 - **Status: done**
+
+### 2026-03-27 — TASK-033: Тестовая инфраструктура
+- **pytest-mock-resources** для PostgreSQL и Redis (Docker-контейнеры, ephemeral БД per test)
+- Не нужен `docker compose --profile infra` для тестов — всё создаётся автоматически
+- `alembic_engine = create_postgres_fixture()` — fresh DB per test, используется pytest-alembic
+- `engine` фикстура: `alembic_runner.migrate_up_to("head")` + async engine (asyncpg) к той же БД
+- `db_session` фикстура: `AsyncSession` (function-scoped, БД выбрасывается после теста — rollback не нужен)
+- `redis_client` фикстура: async `Redis` клиент к pytest-mock-resources Redis контейнеру
+- `settings` фикстура (session-scoped): `Settings()` из `.env.test`
+- `bot` фикстура: `AsyncMock(spec=Bot)` для будущих тестов хендлеров
+- `tests/test_smoke.py`: 5 тестов (db connection, redis connection, tables exist, db isolation × 2)
+- E402 per-file-ignore для `tests/conftest.py` (load_dotenv до импортов)
+- `pytest-mock-resources[docker,redis]` добавлен
+- `make format && make lint && make test` — all green (11 tests passed)
+- **Status: done**

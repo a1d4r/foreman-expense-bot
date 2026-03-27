@@ -28,7 +28,7 @@ dev = [
     "deptry>=0.23.1,<0.24",
     "pytest-asyncio>=1.3.0",
     "pytest-alembic>=0.12.1",
-    "pytest-mock-resources[docker]>=2.12.4",
+    "pytest-mock-resources[docker,redis]>=2.12.4",
     "psycopg2-binary>=2.9.11",
 ]
 
@@ -68,6 +68,7 @@ warn_untyped_fields = true
 # https://docs.pytest.org/en/6.2.x/customize.html#pyproject-toml
 # https://docs.pytest.org/en/latest/reference/reference.html#ini-options-ref
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error", "ignore::DeprecationWarning", "ignore::ImportWarning"]
 testpaths = ["foreman_expense_bot", "tests"]
 xfail_strict = true
@@ -143,6 +144,10 @@ allowed-confusables = [
 "tests/**/*.py" = [
   "S101", # Use of assert detected (assert allowed in tests)
   "PLR2004", # Magic value used in comparison
+]
+"tests/conftest.py" = [
+  "E402", # Module level import not at top of file (load_dotenv must run before imports)
+  "ARG001", # Unused function argument (pytest fixtures used for side effects)
 ]
 "foreman_expense_bot/models/*.py" = [
   "TC003", # datetime must be runtime import for SQLAlchemy Mapped[] annotation resolution
