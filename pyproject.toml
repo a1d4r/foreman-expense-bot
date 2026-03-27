@@ -76,8 +76,6 @@ addopts = [
   "--strict-markers",
   "--tb=short",
   "--verbosity=2",
-  "--doctest-modules",
-  "--doctest-continue-on-failure",
   "--typeguard-packages=foreman_expense_bot",
   "--cov",
   "--junitxml=reports/junit.xml"
@@ -214,8 +212,8 @@ DEP002 = [
   "aiogram",
   "alembic",
   "asyncpg",
+  "pydantic",
   "pydantic-ai",
-  "pydantic-settings",
   "redis",
   "sqlalchemy",
 ]

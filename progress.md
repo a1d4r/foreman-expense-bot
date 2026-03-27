@@ -23,3 +23,14 @@ Each entry: date, task ID, agent summary, status.
 - ruff: added CPY + DOC to ignore list (pre-existing template issues)
 - `make format && make lint && make test` — all green
 - **Status: done**
+
+### 2026-03-27 — TASK-003: Модуль конфигурации (pydantic-settings) + .env.example
+- `foreman_expense_bot/config.py`: Settings(BaseSettings) с bot_token, database_url, redis_url, google_service_account_json, llm_vision_model, llm_text_model
+- model_config с env_file=".env", get_settings() с lru_cache
+- `.env.example` со всеми переменными и комментариями
+- `.env` уже в .gitignore
+- Removed template `example.py` + `test_example/`, removed doctest pytest options
+- deptry: added pydantic to DEP002 ignore, removed pydantic-settings (now used)
+- `tests/test_config.py`: 2 теста (all env vars + defaults)
+- `make format && make lint && make test` — all green
+- **Status: done**
