@@ -6,5 +6,5 @@ default_context:
   git_platform: "github"
   username: "username"
   git_repo_url: "https://github.com/username/foreman-expense-bot"
-  python_version: "3.13"
+  python_version: "3.14"
   line_length: "99"

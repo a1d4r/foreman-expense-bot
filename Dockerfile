@@ -2,7 +2,7 @@
 # BUILDER
 # Used to build deps + create our virtual environment using uv
 ################################
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS builder
 
 # Set uv environment variables for optimal Docker builds
 ENV UV_COMPILE_BYTECODE=1 \
@@ -33,7 +33,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # DEVELOPMENT
 # Image used during development / testing
 ################################
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS development
+FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS development
 
 # Set uv environment variables
 ENV UV_COMPILE_BYTECODE=1 \
@@ -69,7 +69,7 @@ CMD ["python", "-m", "foreman_expense_bot.example"]
 # PRODUCTION
 # Final image used for runtime without uv
 ################################
-FROM python:3.13-slim-bookworm AS production
+FROM python:3.14-slim-bookworm AS production
 
 # Set Python environment variables
 ENV PYTHONUNBUFFERED=1 \

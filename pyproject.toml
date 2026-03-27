@@ -1,7 +1,7 @@
 [project]
 name = "foreman-expense-bot"
 version = "0.1.0"
-requires-python = ">=3.13"
+requires-python = "~=3.14.0"
 dependencies = [
     "pydantic>=2.9.2",
 ]
@@ -25,7 +25,7 @@ package = false
 [tool.mypy]
 # https://mypy.readthedocs.io/en/latest/config_file.html#using-a-pyproject-toml-file
 junit_xml = "reports/mypy.xml"
-python_version = "3.13"
+python_version = "3.14"
 pretty = true
 show_column_numbers = true
 show_error_codes = true
