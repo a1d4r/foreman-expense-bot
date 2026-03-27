@@ -24,11 +24,13 @@
     "financial_data": "Google Sheets only (no PostgreSQL shadow table). Sheets revision history used for recovery.",
     "deviations_from_prd": [
       "Flat layout instead of src/ layout (cookiecutter template choice)",
-      "active_project_id stored in Redis/FSM, NOT in foremen PostgreSQL table",
+      "active_project_id stored in Redis, NOT in PostgreSQL",
       "Added repositories/ layer for data access",
       "Added revoked_at to helpers table for soft delete",
-      "Added index on helpers.telegram_id for auth middleware performance",
-      "Added Redis as infrastructure component (FSM storage + active project)"
+      "Added Redis as infrastructure component (FSM storage + active project)",
+      "Single-tenant: FOREMAN_TELEGRAM_IDS list in .env (foreman + debug, full access)",
+      "Two roles only: foreman (from config) and helper (from DB)",
+      "helpers.telegram_id is UNIQUE, re-add = reactivation"
     ]
   },
   "tasks": [
@@ -172,22 +174,21 @@
       "id": "TASK-007",
       "category": "functional",
       "priority": "critical",
-      "description": "Repository layer: CRUD-операции для foreman, project, helper",
+      "description": "Repository layer: CRUD-операции для project и helper (без foreman_repo)",
       "acceptance_criteria": [
-        "foreman_expense_bot/repositories/foreman_repo.py: get_or_create(telegram_id, first_name, username), get_by_id(telegram_id)",
-        "foreman_expense_bot/repositories/project_repo.py: create(...), get_by_id(id), list_active(foreman_id), archive(id), get_by_foreman_and_status(foreman_id, status)",
-        "foreman_expense_bot/repositories/helper_repo.py: add(foreman_id, telegram_id, ...), revoke(id), list_active(foreman_id), get_foreman_id_by_helper(telegram_id) — возвращает foreman_id если помощник активен",
-        "Все функции принимают AsyncSession как аргумент",
+        "НЕТ foreman_repo — прорабы определяются через settings.foreman_telegram_ids, таблицы foremen нет",
+        "foreman_expense_bot/repositories/project_repo.py: create(session, address, client_name, client_email, spreadsheet_id, spreadsheet_url, drive_folder_id), get_by_id(session, id), list_active(session), archive(session, id), get_by_status(session, status)",
+        "foreman_expense_bot/repositories/helper_repo.py: add(session, telegram_id, username, display_name) — при повторном добавлении отозванного → reactivation (обнуление revoked_at). revoke(session, helper_id), list_active(session), get_active_by_telegram_id(session, telegram_id) → Helper | None",
+        "Все функции принимают AsyncSession как первый аргумент",
         "tests/test_repositories/ — тесты на реальном PostgreSQL:",
-        "  Happy: foreman get_or_create создаёт нового, повторный вызов возвращает того же",
         "  Happy: project create + list_active + archive",
         "  Happy: helper add + list_active + revoke",
-        "  Corner: foreman get несуществующего → None",
+        "  Happy: helper add ранее отозванного — reactivation (revoked_at = None)",
         "  Corner: project list_active пустой список",
-        "  Corner: helper get_foreman_id_by_helper для отозванного → None",
+        "  Corner: helper get_active_by_telegram_id для отозванного → None",
         "  Corner: helper revoke уже отозванного — идемпотентно",
         "  Error: project create с дубликатом spreadsheet_id → IntegrityError",
-        "  Error: helper add дубликат (foreman_id, telegram_id) → IntegrityError"
+        "  Error: helper add дубликат активного telegram_id → IntegrityError"
       ],
       "test_steps": [
         "Шаг 1: docker compose --profile infra up -d",
@@ -195,7 +196,7 @@
         "Шаг 3: Проверить изоляцию тестов (порядок не влияет на результат)",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-006", "TASK-033"],
+      "dependencies": ["TASK-034", "TASK-033"],
       "status": "pending"
     },
     {
@@ -224,20 +225,17 @@
       "id": "TASK-009",
       "category": "security",
       "priority": "critical",
-      "description": "Auth middleware: проверка прав доступа (прораб или помощник)",
+      "description": "Auth middleware: FOREMAN_TELEGRAM_IDS + helpers (2 роли)",
       "acceptance_criteria": [
         "foreman_expense_bot/bot/middlewares/auth.py: middleware для aiogram, выполняется на каждый входящий Update",
-        "Логика: по telegram_id определяет — это прораб (есть в foremen) или помощник (есть в helpers, revoked_at IS NULL)",
-        "Если пользователь неизвестен и команда != /start — отвечает 'Используйте /start для регистрации'",
-        "В handler data передаётся: user_role='foreman'|'helper', foreman_id (для помощника — ID его прораба)",
+        "Проверка: 1) telegram_id в settings.foreman_telegram_ids → foreman; 2) telegram_id в helpers с revoked_at IS NULL → helper; иначе → блокирует",
+        "В handler data передаётся: user_role='foreman'|'helper'",
         "Кеширование результата проверки в памяти (TTL 60 сек) для производительности",
         "tests/test_middlewares/test_auth.py:",
-        "  Happy: зарегистрированный прораб — пропускает, user_role='foreman'",
-        "  Happy: активный помощник — пропускает, user_role='helper', foreman_id корректный",
-        "  Corner: пользователь одновременно прораб и помощник другого — обе роли доступны",
-        "  Error: неизвестный пользователь /objects — блокирует с сообщением про /start",
-        "  Error: /start от неизвестного — пропускает (middleware не блокирует /start)",
-        "  Error: отозванный помощник (revoked_at != NULL) — блокирует"
+        "  Happy: прораб (в foreman_telegram_ids) — пропускает, user_role='foreman'",
+        "  Happy: помощник (в helpers) — пропускает, user_role='helper'",
+        "  Error: пользователь не в foreman_telegram_ids и не помощник → блокирует",
+        "  Error: отозванный помощник (revoked_at != NULL), не в foreman_telegram_ids — блокирует"
       ],
       "test_steps": [
         "Шаг 1: docker compose --profile infra up -d",
@@ -405,16 +403,17 @@
       "id": "TASK-018",
       "category": "functional",
       "priority": "critical",
-      "description": "Хендлер /start: онбординг и регистрация прораба",
+      "description": "Хендлер /start: приветствие и главное меню",
       "acceptance_criteria": [
         "foreman_expense_bot/bot/handlers/start.py: обработчик CommandStart",
-        "Первый /start: создаёт запись в foremen (через foreman_repo), приветствует, предлагает создать первый объект",
-        "Повторный /start: показывает главное меню с ReplyKeyboard",
+        "Прораб (user_role='foreman'): приветствует, показывает главное меню с ReplyKeyboard, предлагает создать первый объект если нет объектов",
+        "Помощник (user_role='helper'): показывает меню с ограниченными возможностями",
         "Показывает активный объект (из Redis) если есть",
         "Роутер зарегистрирован в main.py",
+        "Не создаёт записей в БД — прораб определяется через config, не через таблицу",
         "tests/test_handlers/test_start.py:",
-        "  Happy: первый /start — создаёт прораба в БД, приветственное сообщение",
-        "  Happy: повторный /start — главное меню с ReplyKeyboard"
+        "  Happy: /start от прораба — приветственное сообщение + главное меню",
+        "  Happy: /start от помощника — меню с ограничениями"
       ],
       "test_steps": [
         "Шаг 1: docker compose --profile infra up -d",
@@ -611,14 +610,16 @@
       "description": "Управление помощниками (/helpers): список, добавление, удаление",
       "acceptance_criteria": [
         "foreman_expense_bot/bot/handlers/helpers.py: /helpers показывает список помощников с кнопками 'Добавить' и 'Удалить'",
-        "Добавление: ввод Telegram username или ID → создание записи в helpers через helper_repo",
+        "Добавление: ввод Telegram username или ID → helper_repo.add(telegram_id, username, display_name)",
+        "Повторное добавление ранее отозванного — reactivation (обнуление revoked_at)",
         "Удаление: inline-кнопка рядом с именем → helper_repo.revoke() (soft delete через revoked_at)",
         "Только прорабы (user_role='foreman') могут управлять помощниками",
         "Помощник получает уведомление при добавлении (если бот может отправить сообщение)",
         "tests/test_handlers/test_helpers.py:",
         "  Happy: /helpers → добавить по username → помощник в списке",
         "  Happy: удалить помощника → revoked_at заполнен, исчез из списка",
-        "  Corner: добавить уже существующего помощника — информативное сообщение",
+        "  Happy: повторное добавление отозванного — reactivation, снова в списке",
+        "  Corner: добавить уже активного помощника — информативное сообщение",
         "  Corner: добавить с невалидным username — ошибка",
         "  Error: помощник пытается /helpers — отказ (только для прорабов)"
       ],
@@ -634,13 +635,13 @@
       "id": "TASK-027",
       "category": "security",
       "priority": "high",
-      "description": "Авторизация помощников: доступ к объектам прораба + запись 'Кто внёс'",
+      "description": "Авторизация помощников: доступ к объектам единственного прораба + запись 'Кто внёс'",
       "acceptance_criteria": [
-        "Помощник может: вносить расходы (текст, фото, PDF) и переводы для ВСЕХ активных объектов своего прораба",
+        "Помощник может: вносить расходы (текст, фото, PDF) и переводы для ВСЕХ активных объектов прораба (единственного в системе)",
         "Помощник НЕ может: /new, /helpers, /archive",
         "В колонке 'Кто внёс' записывается display_name помощника (не прораба)",
         "Активный объект помощника хранится отдельно в Redis (ключ по telegram_id помощника)",
-        "Помощник может выбирать активный объект из объектов своего прораба",
+        "Помощник может выбирать активный объект из всех объектов (project_repo.list_active — проекты глобальные)",
         "tests/test_handlers/test_helper_auth.py:",
         "  Happy: помощник /objects — видит объекты прораба",
         "  Happy: помощник вносит расход — записан с display_name помощника",
@@ -781,6 +782,29 @@
       ],
       "dependencies": ["TASK-005", "TASK-004"],
       "status": "done"
+    },
+    {
+      "id": "TASK-034",
+      "category": "security",
+      "priority": "critical",
+      "description": "Single-tenant: удалить таблицу foremen, добавить whitelist, упростить helpers и projects",
+      "acceptance_criteria": [
+        "foreman_expense_bot/config.py: добавлено foreman_telegram_ids: list[int] (обязательное, парсится из JSON-массива в .env)",
+        ".env.example и .env.test обновлены с FOREMAN_TELEGRAM_IDS",
+        "tests/test_config.py: тесты обновлены для новых обязательных полей",
+        "Удалён foreman_expense_bot/models/foreman.py целиком",
+        "foreman_expense_bot/models/helper.py: удалён foreman_id, FK, relationship. __table_args__ = UniqueConstraint('telegram_id')",
+        "foreman_expense_bot/models/project.py: удалён foreman_id FK и relationship на Foreman. Проекты глобальные (single-tenant)",
+        "models/__init__.py: убран экспорт Foreman",
+        "Alembic миграция: drop table foremen, drop foreman_id из helpers и projects, обновить constraints",
+        "make lint && make test — всё зелёное"
+      ],
+      "test_steps": [
+        "Шаг 1: make lint — без ошибок",
+        "Шаг 2: make test — все тесты проходят (включая test_config.py и тесты миграций)"
+      ],
+      "dependencies": ["TASK-006", "TASK-033"],
+      "status": "pending"
     }
   ]
 }
