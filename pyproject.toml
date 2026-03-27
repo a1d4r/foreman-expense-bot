@@ -210,11 +210,28 @@ skip-magic-trailing-comma = true
 DEP002 = [
   "aiogoogle",
   "aiogram",
-  "alembic",
   "asyncpg",
   "pydantic",
   "pydantic-ai",
   "redis",
-  "sqlalchemy",
 ]
 DEP003 = []
+
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]
+file_template = "%%(year)d_%%(month).2d_%%(day).2d_%%(rev)s_%%(slug)s"
+
+[[tool.alembic.post_write_hooks]]
+name = "ruff_format"
+type = "exec"
+executable = "ruff"
+options = "format REVISION_SCRIPT_FILENAME"
+
+[[tool.alembic.post_write_hooks]]
+name = "ruff_fix"
+type = "exec"
+executable = "ruff"
+options = "check --fix REVISION_SCRIPT_FILENAME"
+

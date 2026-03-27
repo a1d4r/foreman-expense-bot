@@ -45,3 +45,12 @@ Each entry: date, task ID, agent summary, status.
 - Все тест-шаги пройдены: infra up, psql SELECT 1, redis-cli PONG
 - `make lint && make test` — all green
 - **Status: done**
+
+### 2026-03-27 — TASK-005: SQLAlchemy async engine + session factory + Alembic
+- `foreman_expense_bot/db.py`: create_async_engine, async_sessionmaker (expire_on_commit=False), DeclarativeBase, get_session() async generator
+- Engine URL from Settings.database_url (asyncpg driver)
+- Alembic initialized via `alembic init --template pyproject_async` — config in `[tool.alembic]` in pyproject.toml, async env.py from official template
+- `env.py`: URL set dynamically from Settings, target_metadata = Base.metadata
+- deptry: removed alembic and sqlalchemy from DEP002 ignore (now used in code)
+- `make format && make lint && make test` — all green
+- **Status: done**
