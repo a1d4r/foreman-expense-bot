@@ -3,16 +3,18 @@ from logging.config import fileConfig
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import AsyncEngine, async_engine_from_config
 
+import alembic_postgresql_enum  # noqa: F401
 from alembic import context
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.db import Base
+from foreman_expense_bot.models import Foreman, Helper, Project  # noqa: F401
 
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
 
@@ -50,18 +52,7 @@ def do_run_migrations(connection: Connection) -> None:
         context.run_migrations()
 
 
-async def run_async_migrations() -> None:
-    """In this scenario we need to create an Engine
-    and associate a connection with the context.
-
-    """
-
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
-
+async def run_async_migrations(connectable: AsyncEngine) -> None:
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
 
@@ -69,9 +60,25 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
+    """Run migrations in 'online' mode.
 
-    asyncio.run(run_async_migrations())
+    Supports pytest-alembic (sync connection via config.attributes)
+    and normal async operation.
+    """
+    connectable = config.attributes.get("connection", None)
+
+    if connectable is not None:
+        # pytest-alembic passes a sync engine/connection
+        with connectable.connect() as connection:
+            do_run_migrations(connection)
+        return
+
+    async_connectable = async_engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    asyncio.run(run_async_migrations(async_connectable))
 
 
 if context.is_offline_mode():

@@ -34,7 +34,7 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LLM_VISION_MODEL", raising=False)
     monkeypatch.delenv("LLM_TEXT_MODEL", raising=False)
 
-    settings = Settings()
+    settings = Settings(_env_file=None)
 
     assert settings.redis_url == "redis://localhost:6379/0"
     assert settings.llm_vision_model == "anthropic:claude-sonnet-4-20250514"

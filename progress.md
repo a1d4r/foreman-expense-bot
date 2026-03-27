@@ -54,3 +54,27 @@ Each entry: date, task ID, agent summary, status.
 - deptry: removed alembic and sqlalchemy from DEP002 ignore (now used in code)
 - `make format && make lint && make test` — all green
 - **Status: done**
+
+### 2026-03-27 — TASK-006: Модели БД (foremen, projects, helpers) + Alembic миграции
+- `foreman_expense_bot/models/foreman.py`: Foreman (telegram_id BIGINT PK, first_name, username, created_at, updated_at) + relationships to projects/helpers
+- `foreman_expense_bot/models/project.py`: Project (id UUID PK, foreman_id FK, address, client_name, client_email, spreadsheet_id UNIQUE, spreadsheet_url, drive_folder_id, status default='active', created_at)
+- `foreman_expense_bot/models/helper.py`: Helper (id UUID PK, foreman_id FK, telegram_id BIGINT, username, display_name, created_at, revoked_at nullable). UNIQUE(foreman_id, telegram_id), INDEX(telegram_id)
+- НЕТ active_project_id в Foreman (хранится в Redis)
+- `models/__init__.py` экспортирует Foreman, Helper, Project
+- Alembic миграция `9965d0c4de33_initial_models` создана и применена
+- `migrations/env.py`: добавлен импорт моделей для autogenerate
+- Ruff per-file-ignores: добавлены INP001, TC003 для `migrations/versions/*.py`
+- `.env.test` создан для тестов, `tests/conftest.py` загружает его через `load_dotenv`
+- `test_settings_defaults` исправлен: использует `_env_file=None` для проверки реальных дефолтов
+- `make format && make lint && make test` — all green
+
+**Ревью и исправления:**
+- `lazy="raise"` на всех relationships (async-совместимость, предотвращает MissingGreenlet)
+- `ProjectStatus(StrEnum)` с lowercase именами (active, archived) вместо `Mapped[str]` — type safety
+- `alembic-postgresql-enum` добавлен и настроен (`import` в env.py) — автомиграции для enum
+- `updated_at` добавлен в Project и Helper
+- Убран redundant `nullable=False` на FK-колонках
+- Pool config в db.py: `pool_size=20, max_overflow=10, pool_pre_ping=True`
+- TC003 per-file-ignore для моделей (datetime нужен в runtime для SQLAlchemy)
+- Миграция пересоздана с учётом всех изменений (`3473768cf312`)
+- **Status: done**
