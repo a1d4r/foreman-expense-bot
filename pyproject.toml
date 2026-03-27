@@ -3,7 +3,15 @@ name = "foreman-expense-bot"
 version = "0.1.0"
 requires-python = "~=3.14.0"
 dependencies = [
+    "aiogoogle>=5.17.0",
+    "aiogram>=3.26.0",
+    "alembic>=1.18.4",
+    "asyncpg>=0.31.0",
     "pydantic>=2.12.5",
+    "pydantic-ai>=1.73.0",
+    "pydantic-settings>=2.13.1",
+    "redis[hiredis]>=7.4.0",
+    "sqlalchemy[asyncio]>=2.0.48",
 ]
 
 [dependency-groups]
@@ -17,6 +25,7 @@ dev = [
     "ruff>=0.12.12,<0.13",
     "safety>=3.7.0,<4",
     "deptry>=0.23.1,<0.24",
+    "pytest-asyncio>=1.3.0",
 ]
 
 [tool.uv]
@@ -54,6 +63,7 @@ warn_untyped_fields = true
 [tool.pytest.ini_options]
 # https://docs.pytest.org/en/6.2.x/customize.html#pyproject-toml
 # https://docs.pytest.org/en/latest/reference/reference.html#ini-options-ref
+asyncio_mode = "auto"
 filterwarnings = ["error", "ignore::DeprecationWarning", "ignore::ImportWarning"]
 testpaths = ["foreman_expense_bot", "tests"]
 xfail_strict = true
@@ -109,6 +119,8 @@ ignore = [
   "TRY003", # long message for exceptions
   "EM101", # allow string literals for exceptions
   "EM102", # allow f-string literals for exceptions
+  "CPY", # flake8-copyright - no copyright headers needed
+  "DOC", # pydoclint - docstring linting (handled by pydocstyle)
 ]
 unfixable = [
   "F", # pyflakes
@@ -197,5 +209,14 @@ skip-magic-trailing-comma = true
 
 [tool.deptry.per_rule_ignores]
 # https://deptry.com/usage/#per-rule-ignores
-DEP002 = []
+DEP002 = [
+  "aiogoogle",
+  "aiogram",
+  "alembic",
+  "asyncpg",
+  "pydantic-ai",
+  "pydantic-settings",
+  "redis",
+  "sqlalchemy",
+]
 DEP003 = []

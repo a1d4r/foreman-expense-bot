@@ -75,7 +75,7 @@
         "Шаг 5: Проверить, что aiosqlite НЕ в зависимостях (тесты идут на реальном PostgreSQL)"
       ],
       "dependencies": ["TASK-001"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-003",

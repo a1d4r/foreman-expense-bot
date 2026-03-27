@@ -14,3 +14,12 @@ Each entry: date, task ID, agent summary, status.
 - .editorconfig, .gitignore, .dockerignore
 - git init + `make install/format/lint/test` — всё зелёное
 - **Status: done**
+
+### 2026-03-27 — TASK-002: Добавление зависимостей проекта
+- Main deps: aiogram 3.26, sqlalchemy[asyncio] 2.0, alembic, asyncpg, aiogoogle, pydantic-ai, pydantic-settings, redis[hiredis]
+- Dev deps: pytest-asyncio (asyncio_mode="auto" added to pyproject.toml)
+- aiosqlite NOT added (tests use real PostgreSQL)
+- deptry DEP002 ignore list updated for not-yet-used deps
+- ruff: added CPY + DOC to ignore list (pre-existing template issues)
+- `make format && make lint && make test` — all green
+- **Status: done**
