@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     google_service_account_json: str
     llm_vision_model: str = "anthropic:claude-sonnet-4-20250514"
     llm_text_model: str = "google:gemini-2.0-flash"
+    foreman_telegram_ids: list[int]
 
 
 @lru_cache(maxsize=1)

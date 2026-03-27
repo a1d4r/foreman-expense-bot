@@ -9,7 +9,7 @@ import alembic_postgresql_enum  # noqa: F401
 from alembic import context
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.db import Base
-from foreman_expense_bot.models import Foreman, Helper, Project  # noqa: F401
+from foreman_expense_bot.models import Helper, Project  # noqa: F401
 
 config = context.config
 

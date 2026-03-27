@@ -93,3 +93,17 @@ Each entry: date, task ID, agent summary, status.
 - `pytest-mock-resources[docker,redis]` добавлен
 - `make format && make lint && make test` — all green (11 tests passed)
 - **Status: done**
+
+### 2026-03-27 — TASK-034: Single-tenant: удалить foremen, whitelist, упростить модели
+- `config.py`: добавлено `foreman_telegram_ids: list[int]` (обязательное, парсится из JSON-массива)
+- `.env.example` и `.env.test` обновлены с `FOREMAN_TELEGRAM_IDS`
+- Удалён `models/foreman.py` целиком
+- `models/project.py`: убран `foreman_id`, FK, relationship на Foreman — проекты глобальные
+- `models/helper.py`: убран `foreman_id`, FK, relationship. `UniqueConstraint('telegram_id')` вместо `UniqueConstraint('foreman_id', 'telegram_id')`
+- `models/__init__.py`: убран экспорт Foreman
+- `migrations/env.py`: убран импорт Foreman
+- Все старые миграции удалены, создана единая `2ca918bd29ee_initial_models` (только helpers + projects)
+- `tests/test_config.py`: 3 теста (all env vars, defaults, foreman_telegram_ids required)
+- `tests/test_smoke.py`: обновлён — Helper вместо Foreman для тестов изоляции, проверка `foremen not in tables`
+- `make format && make lint && make test` — all green (12 tests passed)
+- **Status: done**

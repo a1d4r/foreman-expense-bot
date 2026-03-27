@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from foreman_expense_bot.models import Foreman
+from foreman_expense_bot.models import Helper
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
@@ -31,17 +31,17 @@ async def test_tables_exist(db_session: AsyncSession) -> None:
         )
     )
     tables = {row[0] for row in result.fetchall()}
-    assert "foremen" in tables
     assert "projects" in tables
     assert "helpers" in tables
+    assert "foremen" not in tables
 
 
 async def test_db_isolation(db_session: AsyncSession, engine: AsyncEngine) -> None:
     """Each test gets its own ephemeral DB — data does not leak between tests."""
-    db_session.add(Foreman(telegram_id=999999, first_name="Isolation Test"))
+    db_session.add(Helper(telegram_id=999999, display_name="Isolation Test"))
     await db_session.commit()
 
-    stmt = select(Foreman).where(Foreman.telegram_id == 999999)
+    stmt = select(Helper).where(Helper.telegram_id == 999999)
     assert await db_session.scalar(stmt) is not None
 
     # A second, independent session to the same engine sees the committed data
@@ -51,5 +51,5 @@ async def test_db_isolation(db_session: AsyncSession, engine: AsyncEngine) -> No
 
 async def test_db_isolation_no_leak(db_session: AsyncSession) -> None:
     """Verify data from test_db_isolation does not exist (separate ephemeral DB)."""
-    stmt = select(Foreman).where(Foreman.telegram_id == 999999)
+    stmt = select(Helper).where(Helper.telegram_id == 999999)
     assert await db_session.scalar(stmt) is None

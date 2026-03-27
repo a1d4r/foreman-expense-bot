@@ -804,7 +804,7 @@
         "Шаг 2: make test — все тесты проходят (включая test_config.py и тесты миграций)"
       ],
       "dependencies": ["TASK-006", "TASK-033"],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }
