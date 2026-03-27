@@ -1,8 +1,44 @@
 services:
-  app:
+  db:
+    image: postgres:16-alpine
+    profiles: [infra, app]
+    environment:
+      POSTGRES_DB: foreman_bot
+      POSTGRES_USER: bot
+      POSTGRES_PASSWORD: password
+    ports:
+      - "${POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bot -d foreman_bot"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    profiles: [infra, app]
+    ports:
+      - "${REDIS_PORT:-6381}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  bot:
     build:
       context: .
       dockerfile: Dockerfile
-      target: development
-    volumes:
-      - ./foreman_expense_bot:/app/foreman_expense_bot
+      target: production
+    profiles: [app]
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

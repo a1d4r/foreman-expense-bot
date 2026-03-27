@@ -62,7 +62,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Place executables in the environment at the front of the path
 ENV PATH="/app/.venv/bin:$PATH"
 
-CMD ["python", "-m", "foreman_expense_bot.example"]
+CMD ["python", "-m", "foreman_expense_bot.bot.main"]
 
 
 ################################
@@ -82,4 +82,4 @@ COPY --from=builder --chown=app:app /app /app
 ENV PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
-CMD ["python", "-m", "foreman_expense_bot.example"]
+CMD ["python", "-m", "foreman_expense_bot.bot.main"]

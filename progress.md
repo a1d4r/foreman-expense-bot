@@ -34,3 +34,14 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_config.py`: 2 теста (all env vars + defaults)
 - `make format && make lint && make test` — all green
 - **Status: done**
+
+### 2026-03-27 — TASK-004: Docker-compose: PostgreSQL + Redis для локальной разработки
+- `docker-compose.yml`: db (postgres:16-alpine), redis (redis:7-alpine) с профилем `infra`; bot (profile `app`) с depends_on + healthchecks
+- Порты настраиваются через env vars (`POSTGRES_PORT`, `REDIS_PORT`), defaults 5435/6381 чтобы не конфликтовать с другими проектами
+- `.env.example` обновлён с новыми портами
+- Dockerfile: CMD обновлён на `python -m foreman_expense_bot.bot.main`
+- Volume `pgdata` для персистентности данных PostgreSQL
+- Healthchecks: `pg_isready` для db, `redis-cli ping` для redis
+- Все тест-шаги пройдены: infra up, psql SELECT 1, redis-cli PONG
+- `make lint && make test` — all green
+- **Status: done**
