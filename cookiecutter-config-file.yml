@@ -1,0 +1,10 @@
+# This file contains values from Cookiecutter
+
+default_context:
+  project_name: "foreman-expense-bot"
+  package_name: "foreman_expense_bot"
+  git_platform: "github"
+  username: "username"
+  git_repo_url: "https://github.com/username/foreman-expense-bot"
+  python_version: "3.13"
+  line_length: "99"

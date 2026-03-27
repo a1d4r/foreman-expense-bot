@@ -1,0 +1,786 @@
+{
+  "agent_instructions": {
+    "before_start": [
+      "Read this file and run: git log --oneline -20",
+      "Pick ONE task with status=pending and highest priority",
+      "Verify all dependencies of that task have status=done"
+    ],
+    "during_work": [
+      "Work only on the selected task",
+      "Commit after each logical change",
+      "Do not modify code unrelated to the current task"
+    ],
+    "before_finish": [
+      "Execute ALL test_steps from the task",
+      "Change status to done ONLY after all tests pass",
+      "Write a summary in progress.md",
+      "NEVER delete or edit tasks — only change status"
+    ]
+  },
+  "architecture_notes": {
+    "layout": "Flat layout (foreman_expense_bot/ at root) from cookiecutter template a1d4r/python-project-template",
+    "fsm_storage": "Redis (also stores active_project_id per user)",
+    "data_access": "Repository pattern: repositories/ layer between models/ and services/",
+    "financial_data": "Google Sheets only (no PostgreSQL shadow table). Sheets revision history used for recovery.",
+    "deviations_from_prd": [
+      "Flat layout instead of src/ layout (cookiecutter template choice)",
+      "active_project_id stored in Redis/FSM, NOT in foremen PostgreSQL table",
+      "Added repositories/ layer for data access",
+      "Added revoked_at to helpers table for soft delete",
+      "Added index on helpers.telegram_id for auth middleware performance",
+      "Added Redis as infrastructure component (FSM storage + active project)"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Инициализация проекта из cookiecutter шаблона a1d4r/python-project-template",
+      "acceptance_criteria": [
+        "Проект создан через uvx cookiecutter gh:a1d4r/python-project-template с параметрами: project_name=foreman-expense-bot, python_version=3.11, install_pydantic=true, git_platform=github",
+        "Flat layout: foreman_expense_bot/ в корне проекта",
+        "pyproject.toml содержит конфигурацию ruff (select=ALL, allowed-confusables для кириллицы), mypy (strict + pydantic plugin), pytest, coverage",
+        "Makefile с целями: install, format, lint, test",
+        "Dockerfile (multi-stage), docker-compose.yml, .pre-commit-config.yaml сгенерированы",
+        ".editorconfig, .gitignore, .dockerignore на месте",
+        "git init выполнен, первый коммит создан"
+      ],
+      "test_steps": [
+        "Шаг 1: Запустить uvx cookiecutter gh:a1d4r/python-project-template с нужными параметрами",
+        "Шаг 2: Перенести сгенерированные файлы в корень проекта (рядом с prd/ и .claude/)",
+        "Шаг 3: make install — зависимости установлены без ошибок",
+        "Шаг 4: make format && make lint — проходит без ошибок",
+        "Шаг 5: make test — тесты из шаблона проходят"
+      ],
+      "dependencies": [],
+      "status": "done"
+    },
+    {
+      "id": "TASK-002",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Добавление зависимостей проекта через uv add",
+      "acceptance_criteria": [
+        "Основные зависимости добавлены: aiogram>=3.15, sqlalchemy[asyncio]>=2.0, alembic, asyncpg, aiogoogle, pydantic-ai, pydantic-settings, redis[hiredis] (для aiogram FSM storage)",
+        "Dev-зависимости добавлены в dependency group: pytest-asyncio",
+        "uv.lock обновлён и добавлен в git",
+        "uv sync выполняется без ошибок"
+      ],
+      "test_steps": [
+        "Шаг 1: uv add aiogram 'sqlalchemy[asyncio]' alembic asyncpg aiogoogle pydantic-ai pydantic-settings 'redis[hiredis]'",
+        "Шаг 2: uv add --group dev pytest-asyncio aiosqlite",
+        "Шаг 3: uv sync — без ошибок",
+        "Шаг 4: uv run python -c 'import aiogram; import sqlalchemy; import aiogoogle; import pydantic_ai' — без ошибок",
+        "Шаг 5: Проверить, что aiosqlite НЕ в зависимостях (тесты идут на реальном PostgreSQL)"
+      ],
+      "dependencies": ["TASK-001"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-003",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Модуль конфигурации (pydantic-settings) + .env.example",
+      "acceptance_criteria": [
+        "foreman_expense_bot/config.py содержит класс Settings(BaseSettings) со всеми параметрами",
+        "Параметры: bot_token, database_url, redis_url, google_service_account_json, llm_vision_model, llm_text_model",
+        "model_config с env_file='.env'",
+        "Синглтон-функция get_settings() с lru_cache",
+        ".env.example создан со всеми переменными и комментариями",
+        "Файл .env добавлен в .gitignore"
+      ],
+      "test_steps": [
+        "Шаг 1: Создать .env с тестовыми значениями",
+        "Шаг 2: uv run python -c 'from foreman_expense_bot.config import get_settings; s = get_settings(); print(s.bot_token)' — значение из .env",
+        "Шаг 3: Проверить, что .env в .gitignore",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-002"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-004",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Docker-compose: PostgreSQL + Redis для локальной разработки",
+      "acceptance_criteria": [
+        "docker-compose.yml содержит сервисы: db (postgres:16-alpine), redis (redis:7-alpine) с профилем 'infra', и bot (без профиля или с профилем 'app')",
+        "PostgreSQL: порт 5432, volume для данных, переменные POSTGRES_DB/USER/PASSWORD",
+        "Redis: порт 6379, без пароля для локалки",
+        "Команда 'docker compose --profile infra up -d' поднимает только PostgreSQL + Redis (без бота)",
+        "Бот запускается локально через 'uv run python -m foreman_expense_bot.bot.main'",
+        "Bot-сервис (profile app): build from Dockerfile, env_file .env, depends_on db + redis — для полного стека в Docker",
+        "Dockerfile обновлён под структуру проекта (копирует foreman_expense_bot/ вместо src/)"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d — только db + redis запущены, bot НЕ запущен",
+        "Шаг 2: docker compose exec db psql -U bot -d foreman_bot -c 'SELECT 1' — подключение работает",
+        "Шаг 3: docker compose exec redis redis-cli ping — ответ PONG",
+        "Шаг 4: docker compose --profile infra down"
+      ],
+      "dependencies": ["TASK-001"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-005",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Настройка SQLAlchemy async engine + session factory + базовая модель",
+      "acceptance_criteria": [
+        "foreman_expense_bot/db.py содержит: async engine (create_async_engine), async session factory (async_sessionmaker)",
+        "Base = declarative_base() для моделей",
+        "Функция get_session() — async context manager для получения сессии",
+        "Подключение к PostgreSQL через asyncpg",
+        "Alembic инициализирован: alembic.ini + alembic/env.py настроен на async engine"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose up -d db",
+        "Шаг 2: uv run python -c 'from foreman_expense_bot.db import engine; print(engine.url)' — URL корректный",
+        "Шаг 3: uv run alembic --help — alembic доступен",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-003", "TASK-004"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-006",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Модели БД (foremen, projects, helpers) + Alembic миграции",
+      "acceptance_criteria": [
+        "foreman_expense_bot/models/foreman.py: Foreman (telegram_id BIGINT PK, first_name, username, created_at, updated_at)",
+        "foreman_expense_bot/models/project.py: Project (id UUID PK, foreman_id FK, address, client_name, client_email, spreadsheet_id UNIQUE, spreadsheet_url, drive_folder_id, status default='active', created_at)",
+        "foreman_expense_bot/models/helper.py: Helper (id UUID PK, foreman_id FK, telegram_id BIGINT, username, display_name, created_at, revoked_at nullable). UNIQUE(foreman_id, telegram_id). Index на telegram_id",
+        "НЕТ active_project_id в Foreman (хранится в Redis)",
+        "Alembic миграция создана и применяется: uv run alembic upgrade head",
+        "models/__init__.py экспортирует все модели"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose up -d db",
+        "Шаг 2: uv run alembic revision --autogenerate -m 'initial models'",
+        "Шаг 3: uv run alembic upgrade head — миграция применена",
+        "Шаг 4: Подключиться к БД и проверить: таблицы foremen, projects, helpers созданы с правильными колонками",
+        "Шаг 5: Проверить UNIQUE constraint на helpers(foreman_id, telegram_id)",
+        "Шаг 6: Проверить индекс на helpers.telegram_id",
+        "Шаг 7: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-005"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-007",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Repository layer: CRUD-операции для foreman, project, helper",
+      "acceptance_criteria": [
+        "foreman_expense_bot/repositories/foreman_repo.py: get_or_create(telegram_id, first_name, username), get_by_id(telegram_id)",
+        "foreman_expense_bot/repositories/project_repo.py: create(...), get_by_id(id), list_active(foreman_id), archive(id), get_by_foreman_and_status(foreman_id, status)",
+        "foreman_expense_bot/repositories/helper_repo.py: add(foreman_id, telegram_id, ...), revoke(id), list_active(foreman_id), get_foreman_id_by_helper(telegram_id) — возвращает foreman_id если помощник активен",
+        "Все функции принимают AsyncSession как аргумент",
+        "tests/test_repositories/ — тесты на реальном PostgreSQL:",
+        "  Happy: foreman get_or_create создаёт нового, повторный вызов возвращает того же",
+        "  Happy: project create + list_active + archive",
+        "  Happy: helper add + list_active + revoke",
+        "  Corner: foreman get несуществующего → None",
+        "  Corner: project list_active пустой список",
+        "  Corner: helper get_foreman_id_by_helper для отозванного → None",
+        "  Corner: helper revoke уже отозванного — идемпотентно",
+        "  Error: project create с дубликатом spreadsheet_id → IntegrityError",
+        "  Error: helper add дубликат (foreman_id, telegram_id) → IntegrityError"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_repositories/ -v — все тесты проходят",
+        "Шаг 3: Проверить изоляцию тестов (порядок не влияет на результат)",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-006", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-008",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Точка входа бота: Dispatcher, Router, Redis FSM storage",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/main.py: создаёт Bot, Dispatcher с RedisStorage (из aiogram.fsm.storage.redis), включает роутеры",
+        "Redis URL берётся из Settings",
+        "Роутеры подключаются через dp.include_router()",
+        "Функция main() запускает polling",
+        "Точка входа: uv run python -m foreman_expense_bot.bot.main",
+        "Обновить CMD в Dockerfile"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose up -d redis",
+        "Шаг 2: Создать .env с тестовым BOT_TOKEN (может быть фейковым для проверки инициализации)",
+        "Шаг 3: uv run python -c 'from foreman_expense_bot.bot.main import create_dispatcher; print(\"OK\")' — импорт без ошибок",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-003", "TASK-004"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-009",
+      "category": "security",
+      "priority": "critical",
+      "description": "Auth middleware: проверка прав доступа (прораб или помощник)",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/middlewares/auth.py: middleware для aiogram, выполняется на каждый входящий Update",
+        "Логика: по telegram_id определяет — это прораб (есть в foremen) или помощник (есть в helpers, revoked_at IS NULL)",
+        "Если пользователь неизвестен и команда != /start — отвечает 'Используйте /start для регистрации'",
+        "В handler data передаётся: user_role='foreman'|'helper', foreman_id (для помощника — ID его прораба)",
+        "Кеширование результата проверки в памяти (TTL 60 сек) для производительности",
+        "tests/test_middlewares/test_auth.py:",
+        "  Happy: зарегистрированный прораб — пропускает, user_role='foreman'",
+        "  Happy: активный помощник — пропускает, user_role='helper', foreman_id корректный",
+        "  Corner: пользователь одновременно прораб и помощник другого — обе роли доступны",
+        "  Error: неизвестный пользователь /objects — блокирует с сообщением про /start",
+        "  Error: /start от неизвестного — пропускает (middleware не блокирует /start)",
+        "  Error: отозванный помощник (revoked_at != NULL) — блокирует"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_middlewares/ -v — все тесты проходят",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-007", "TASK-008", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-010",
+      "category": "ui",
+      "priority": "high",
+      "description": "Главное меню (ReplyKeyboard) и inline-клавиатуры",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/keyboards/main_menu.py: функция get_main_menu() возвращает ReplyKeyboardMarkup с кнопками: Расход, Перевод, Баланс, Объекты",
+        "foreman_expense_bot/bot/keyboards/inline.py: фабрики для inline-кнопок: выбор объекта, категории расхода, способа оплаты, назначения перевода",
+        "Callback data используют aiogram callback_data.CallbackData или простые строковые префиксы"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python -c 'from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu; print(get_main_menu())' — клавиатура создаётся",
+        "Шаг 2: Проверить, что inline-клавиатуры для объектов генерируются корректно",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-008"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-011",
+      "category": "functional",
+      "priority": "high",
+      "description": "FSM-состояния для создания объекта, перевода и подтверждения расхода",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/states/project.py: CreateProjectStates (waiting_address, waiting_client_name, waiting_client_email)",
+        "foreman_expense_bot/bot/states/transfer.py: TransferStates (waiting_amount, waiting_payment_method, waiting_purpose)",
+        "foreman_expense_bot/bot/states/expense.py: ExpenseStates (waiting_confirmation) — для подтверждения нераспознанных расходов",
+        "Все состояния наследуют StatesGroup"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python -c 'from foreman_expense_bot.bot.states.project import CreateProjectStates; print(CreateProjectStates.waiting_address)' — без ошибок",
+        "Шаг 2: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-008"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-012",
+      "category": "integration",
+      "priority": "critical",
+      "description": "Google client: инициализация aiogoogle + ServiceAccountCreds",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/google_client.py: загрузка credentials из settings.google_service_account_json",
+        "ServiceAccountCreds с scopes: spreadsheets + drive",
+        "Функция-фабрика get_aiogoogle() -> Aiogoogle",
+        "Async context manager для удобного использования"
+      ],
+      "test_steps": [
+        "Шаг 1: Создать тестовый .env с Google Service Account JSON",
+        "Шаг 2: uv run python -c 'from foreman_expense_bot.services.google_client import get_aiogoogle; print(\"OK\")' — импорт без ошибок",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-003"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-013",
+      "category": "integration",
+      "priority": "critical",
+      "description": "Sheets client: CRUD-обёртка над aiogoogle (Sheets API v4)",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/sheets/client.py: async функции create_spreadsheet(), append_row(), get_values(), batch_update()",
+        "Все функции используют get_aiogoogle() и aiogoogle.discover('sheets', 'v4')",
+        "append_row использует valueInputOption='USER_ENTERED' для корректной обработки дат",
+        "Обработка ошибок: retry 3 раза с экспоненциальным backoff при 429/503"
+      ],
+      "test_steps": [
+        "Шаг 1: Интеграционный тест с реальным Google API: создать таблицу, записать строку, прочитать",
+        "Шаг 2: Проверить, что дата записывается как Date, а не текст",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-012"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-014",
+      "category": "integration",
+      "priority": "critical",
+      "description": "Sheets templates: создание таблицы с 3 листами, заголовками и формулами",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/sheets/templates.py: async функция create_project_spreadsheet(title) → dict с spreadsheet_id, spreadsheet_url",
+        "Создаёт таблицу с листами: Расходы, Переводы, Сводка",
+        "Лист 'Расходы': заголовки A-G (Дата, Категория, Поставщик/Описание, Сумма, Чек, Кто внёс, Примечание), колонка A форматируется как Date (dd.mm.yyyy)",
+        "Лист 'Переводы': заголовки A-F (Дата, Сумма перевода, Способ оплаты, Назначение, Остаток у прораба, Примечание), формула остатка в E",
+        "Лист 'Сводка': формулы из PRD (всего переведено, потрачено, остаток, разбивка по категориям)"
+      ],
+      "test_steps": [
+        "Шаг 1: Интеграционный тест: вызвать create_project_spreadsheet('Тест'), проверить 3 листа",
+        "Шаг 2: Проверить заголовки на каждом листе",
+        "Шаг 3: Добавить тестовый расход и перевод, проверить что формулы на листе Сводка считают корректно",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-013"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-015",
+      "category": "integration",
+      "priority": "high",
+      "description": "Drive service: папки, загрузка файлов, шаринг",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/storage/drive.py: async функции create_folder(), upload_file(), share_file()",
+        "create_folder(name, parent_id) — создаёт папку, возвращает folder_id",
+        "upload_file(file_bytes, filename, mime_type, folder_id) — загружает файл через tempfile, возвращает {id, webViewLink}",
+        "share_file(file_id, email, role) — расшаривает файл/папку по email",
+        "Формат имени файла чека: ГГГГ-ММ-ДД_Описание_Сумма.ext"
+      ],
+      "test_steps": [
+        "Шаг 1: Интеграционный тест: создать папку, загрузить тестовый файл, проверить webViewLink",
+        "Шаг 2: Расшарить файл по email, проверить что permission создан",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-012"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-016",
+      "category": "functional",
+      "priority": "critical",
+      "description": "LLM-схемы (Pydantic-модели) и промпты для агентов",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/llm/schemas.py: TextExpenseResult (description, amount, category, notes), ReceiptItem (name, quantity, unit_price, total_price), ReceiptResult (store, description, date, total, category, items, confidence)",
+        "category — Literal['Материалы', 'Работа', 'Доставка', 'Прочее']",
+        "foreman_expense_bot/services/llm/prompts.py: TEXT_EXPENSE_INSTRUCTIONS и RECEIPT_INSTRUCTIONS — подробные инструкции на русском с правилами категоризации из PRD"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python -c 'from foreman_expense_bot.services.llm.schemas import TextExpenseResult; print(TextExpenseResult.model_json_schema())' — схема корректна",
+        "Шаг 2: Проверить, что category принимает только допустимые значения",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-002"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-017",
+      "category": "functional",
+      "priority": "critical",
+      "description": "LLM-агенты: text_expense_agent и receipt_agent (pydantic-ai)",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/llm/agents.py: text_expense_agent = Agent(model=settings.llm_text_model, output_type=TextExpenseResult, instructions=...)",
+        "receipt_agent = Agent(model=settings.llm_vision_model, output_type=ReceiptResult, instructions=...)",
+        "Модели конфигурируются через settings (формат 'провайдер:модель')",
+        "Агенты инстанцируются один раз при импорте модуля"
+      ],
+      "test_steps": [
+        "Шаг 1: Настроить .env с реальным LLM API ключом",
+        "Шаг 2: Тест text_expense_agent: отправить 'ламинат 85000' — получить TextExpenseResult с amount=85000, category='Материалы'",
+        "Шаг 3: Тест text_expense_agent: отправить 'демонтаж стен 45т' — amount=45000, category='Работа'",
+        "Шаг 4: Тест receipt_agent: отправить тестовое фото чека (BinaryContent) — получить ReceiptResult",
+        "Шаг 5: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-016", "TASK-003"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-018",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Хендлер /start: онбординг и регистрация прораба",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/handlers/start.py: обработчик CommandStart",
+        "Первый /start: создаёт запись в foremen (через foreman_repo), приветствует, предлагает создать первый объект",
+        "Повторный /start: показывает главное меню с ReplyKeyboard",
+        "Показывает активный объект (из Redis) если есть",
+        "Роутер зарегистрирован в main.py",
+        "tests/test_handlers/test_start.py:",
+        "  Happy: первый /start — создаёт прораба в БД, приветственное сообщение",
+        "  Happy: повторный /start — главное меню с ReplyKeyboard"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_start.py -v — все тесты проходят",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-010", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-019",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Создание объекта (/new): FSM-флоу + сервис оркестрации",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/handlers/projects.py: обработчик /new запускает FSM (CreateProjectStates)",
+        "FSM: адрес (обязательно) → имя заказчика (опционально, кнопка 'Пропустить') → email заказчика (опционально, 'Пропустить')",
+        "foreman_expense_bot/services/project_service.py: create_project() оркестрирует: create DB record → create Sheets → create Drive folder → share → set active in Redis",
+        "Google Таблица создаётся через sheets/templates.py",
+        "Папка для чеков создаётся в Drive",
+        "Если указан email заказчика — таблица расшаривается (view-only)",
+        "Объект автоматически становится активным (в Redis)",
+        "tests/test_handlers/test_projects.py (Google API замокан):",
+        "  Happy: /new полный флоу (адрес + имя + email) — объект в БД, таблица создана, active в Redis",
+        "  Happy: /new с пропуском опциональных полей — объект создан",
+        "  Corner: /new когда уже в FSM-состоянии — корректная обработка",
+        "  Error: /new от помощника — отказ"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_projects.py -v — все тесты проходят",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-011", "TASK-014", "TASK-015", "TASK-018", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-020",
+      "category": "functional",
+      "priority": "high",
+      "description": "Просмотр и выбор объектов: /objects, /select, /info",
+      "acceptance_criteria": [
+        "/objects показывает список активных объектов с inline-кнопками для выбора. Для каждого: адрес, имя заказчика",
+        "/select или нажатие inline-кнопки объекта — устанавливает активный объект в Redis",
+        "/info показывает детали активного объекта: адрес, заказчик, ссылка на таблицу, баланс (всего переведено / потрачено / остаток)",
+        "Баланс читается из листа 'Сводка' через Sheets API",
+        "Если нет активного объекта — предложить выбрать",
+        "tests/test_handlers/test_objects.py (Google API замокан):",
+        "  Happy: /objects с 3 объектами — список с inline-кнопками",
+        "  Happy: выбор объекта кнопкой — active project обновлён в Redis",
+        "  Happy: /info — детали активного объекта с балансом",
+        "  Corner: /objects без объектов — предложение создать",
+        "  Error: /info без активного объекта — предложение выбрать"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_objects.py -v — все тесты проходят",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-019", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-021",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Фиксация расхода текстом + expense service",
+      "acceptance_criteria": [
+        "foreman_expense_bot/services/expense_service.py: record_text_expense() — оркестрирует: LLM parse → write to Sheets",
+        "foreman_expense_bot/bot/handlers/expenses.py: обработчик текстовых сообщений (без команды, без фото) — распознаёт как расход",
+        "Проверяет наличие активного объекта (Redis). Если нет — предлагает выбрать",
+        "Отправляет текст в text_expense_agent → получает TextExpenseResult",
+        "Если amount=None — просит уточнить сумму",
+        "Записывает в лист 'Расходы': дата, категория, описание, сумма, '—', имя прораба, примечание",
+        "Подтверждение: описание, сумма, категория, объект",
+        "tests/test_handlers/test_expenses.py + tests/test_services/test_expense_service.py (LLM + Google API замоканы):",
+        "  Happy: 'ламинат 85000' → amount=85000, category=Материалы, строка в Sheets",
+        "  Happy: 'демонтаж стен 45т' → amount=45000, category=Работа",
+        "  Corner: текст без суммы — бот просит уточнить",
+        "  Corner: расход без активного объекта — предложение выбрать",
+        "  Error: ошибка LLM API — корректное сообщение пользователю",
+        "  Error: ошибка Google Sheets API — retry, сообщение пользователю"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_expenses.py tests/test_services/test_expense_service.py -v",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-017", "TASK-013", "TASK-020", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-022",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Фиксация расхода по фото чека",
+      "acceptance_criteria": [
+        "Обработчик фото в handlers/expenses.py: скачивает фото через bot.download()",
+        "expense_service.record_receipt_expense() — оркестрирует: download → LLM receipt_agent (BinaryContent image/jpeg) → upload to Drive → write to Sheets",
+        "Записывает в 'Расходы': дата из чека, категория, описание (магазин + тип), сумма, ссылка на Drive (HYPERLINK), имя, детализация позиций в примечании",
+        "В Drive: файл ГГГГ-ММ-ДД_Описание_Сумма.jpg",
+        "Если confidence < 80 — помечает '⚠️ Проверьте данные'",
+        "Подтверждение с детализацией позиций",
+        "tests/test_handlers/test_expenses.py (расширяются, LLM + Google API замоканы):",
+        "  Happy: фото чека → ReceiptResult, строка + ссылка на Drive в Sheets",
+        "  Corner: фото с confidence < 80 — предупреждение '⚠️ Проверьте данные'",
+        "  Error: ошибка загрузки фото — корректное сообщение"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_expenses.py -v -k photo",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-021", "TASK-015"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-023",
+      "category": "functional",
+      "priority": "high",
+      "description": "Фиксация расхода по PDF-документу",
+      "acceptance_criteria": [
+        "Обработчик документов (content_type=document, mime_type=application/pdf) в handlers/expenses.py",
+        "Тот же receipt_agent через BinaryContent(data=pdf_bytes, media_type='application/pdf')",
+        "Тот же пайплайн, что и для фото: LLM → Drive → Sheets",
+        "В колонке 'Чек': ссылка на PDF в Drive",
+        "Имя файла: ГГГГ-ММ-ДД_Описание_Сумма.pdf",
+        "Многостраничные PDF (> 5 страниц): предупреждение, отправляются только первые 5 страниц",
+        "tests/test_handlers/test_expenses.py (расширяются):",
+        "  Happy: PDF → ReceiptResult, строка + ссылка в Sheets",
+        "  Corner: многостраничный PDF — обработка первых 5 страниц"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_expenses.py -v -k pdf",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-022"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-024",
+      "category": "functional",
+      "priority": "high",
+      "description": "Фиксация переводов от заказчика (/transfer) + transfer service",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/handlers/transfers.py: /transfer запускает FSM (TransferStates)",
+        "FSM: показать текущий объект → сумма → способ оплаты (inline: Перевод СБП / Наличные / Карта) → назначение (inline: Аванс / Материалы / Работа / Другое)",
+        "foreman_expense_bot/services/transfer_service.py: record_transfer() — пишет на лист 'Переводы' с формулой остатка",
+        "Формула в колонке E: =SUM($B$2:B[N]) - SUMIFS('Расходы'!D:D, 'Расходы'!A:A, \"<=\"&A[N])",
+        "Подтверждение: сумма, способ, объект, новый баланс",
+        "tests/test_handlers/test_transfers.py (Google API замокан):",
+        "  Happy: /transfer → 600000 → Наличные → Аванс — строка на листе Переводы",
+        "  Corner: невалидная сумма ('abc') — переспрос",
+        "  Corner: /transfer без активного объекта — предложение выбрать",
+        "  Error: ошибка Sheets API — корректное сообщение"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_transfers.py -v",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-011", "TASK-013", "TASK-020", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-025",
+      "category": "functional",
+      "priority": "high",
+      "description": "Просмотр баланса (/balance)",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/handlers/balance.py: /balance или кнопка 'Баланс'",
+        "Читает данные из листа 'Сводка' активного объекта через Sheets API",
+        "Показывает: всего переведено, всего потрачено, остаток",
+        "Разбивка по категориям: Материалы / Работа / Доставка / Прочее (сумма + %)",
+        "Если нет активного объекта — предложить выбрать",
+        "tests/test_handlers/test_balance.py (Google API замокан):",
+        "  Happy: /balance — данные из Сводки",
+        "  Corner: пустой объект (нет расходов/переводов) — нули",
+        "  Corner: /balance без активного объекта — предложение выбрать"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_balance.py -v",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-020", "TASK-013", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-026",
+      "category": "functional",
+      "priority": "high",
+      "description": "Управление помощниками (/helpers): список, добавление, удаление",
+      "acceptance_criteria": [
+        "foreman_expense_bot/bot/handlers/helpers.py: /helpers показывает список помощников с кнопками 'Добавить' и 'Удалить'",
+        "Добавление: ввод Telegram username или ID → создание записи в helpers через helper_repo",
+        "Удаление: inline-кнопка рядом с именем → helper_repo.revoke() (soft delete через revoked_at)",
+        "Только прорабы (user_role='foreman') могут управлять помощниками",
+        "Помощник получает уведомление при добавлении (если бот может отправить сообщение)",
+        "tests/test_handlers/test_helpers.py:",
+        "  Happy: /helpers → добавить по username → помощник в списке",
+        "  Happy: удалить помощника → revoked_at заполнен, исчез из списка",
+        "  Corner: добавить уже существующего помощника — информативное сообщение",
+        "  Corner: добавить с невалидным username — ошибка",
+        "  Error: помощник пытается /helpers — отказ (только для прорабов)"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_helpers.py -v",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-007", "TASK-009", "TASK-018", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-027",
+      "category": "security",
+      "priority": "high",
+      "description": "Авторизация помощников: доступ к объектам прораба + запись 'Кто внёс'",
+      "acceptance_criteria": [
+        "Помощник может: вносить расходы (текст, фото, PDF) и переводы для ВСЕХ активных объектов своего прораба",
+        "Помощник НЕ может: /new, /helpers, /archive",
+        "В колонке 'Кто внёс' записывается display_name помощника (не прораба)",
+        "Активный объект помощника хранится отдельно в Redis (ключ по telegram_id помощника)",
+        "Помощник может выбирать активный объект из объектов своего прораба",
+        "tests/test_handlers/test_helper_auth.py:",
+        "  Happy: помощник /objects — видит объекты прораба",
+        "  Happy: помощник вносит расход — записан с display_name помощника",
+        "  Corner: активный объект помощника хранится отдельно в Redis",
+        "  Error: помощник /new — отказ",
+        "  Error: помощник /helpers — отказ",
+        "  Error: отозванный помощник вносит расход — блокируется middleware"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_handlers/test_helper_auth.py -v",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-009", "TASK-021", "TASK-026", "TASK-033"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-028",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Архивация объектов (/archive)",
+      "acceptance_criteria": [
+        "Команда /archive показывает список активных объектов для архивации",
+        "После подтверждения: project.status = 'archived' в БД",
+        "Архивные объекты не показываются в /objects",
+        "Отдельная команда /archived — список архивных объектов (readonly)",
+        "Если архивируется текущий активный объект — очистить active_project в Redis"
+      ],
+      "test_steps": [
+        "Шаг 1: Создать объект, отправить /archive, выбрать объект — статус archived",
+        "Шаг 2: /objects — архивный объект не отображается",
+        "Шаг 3: /archived — объект в списке",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-020"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-029",
+      "category": "ui",
+      "priority": "medium",
+      "description": "Автоматическое определение расхода без команды (текст/фото → расход)",
+      "acceptance_criteria": [
+        "Если пользователь отправляет текст (не команда, не в FSM-состоянии) и есть активный объект — автоматически обрабатывается как расход",
+        "Если пользователь отправляет фото и есть активный объект — автоматически обрабатывается как фото чека",
+        "Если нет активного объекта — предложить выбрать или создать",
+        "Кнопки главного меню ('Расход', 'Перевод', 'Баланс', 'Объекты') обрабатываются отдельно"
+      ],
+      "test_steps": [
+        "Шаг 1: Установить активный объект, отправить 'плитка 45000' (без /команды) — расход записан",
+        "Шаг 2: Отправить фото без текста — распознан как чек",
+        "Шаг 3: Нажать кнопку 'Баланс' — не обрабатывается как расход, показывает баланс",
+        "Шаг 4: Отправить текст без активного объекта — предложение выбрать",
+        "Шаг 5: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-021", "TASK-022"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-030",
+      "category": "infrastructure",
+      "priority": "medium",
+      "description": "Обработка ошибок и retry-логика для Google APIs",
+      "acceptance_criteria": [
+        "Retry с экспоненциальным backoff (3 попытки) для 429, 500, 503 ответов Sheets/Drive API",
+        "При недоступности Google API — уведомление пользователю: 'Расход принят, запись в таблицу будет выполнена позже'",
+        "asyncio.Lock по spreadsheet_id для сериализации записей в одну таблицу",
+        "Обёртка или декоратор для единообразной обработки ошибок Google API"
+      ],
+      "test_steps": [
+        "Шаг 1: Мок 429 ответа — retry через backoff, успешная запись со 2-й попытки",
+        "Шаг 2: Мок 3 последовательных ошибок — сообщение пользователю об ошибке",
+        "Шаг 3: Две одновременные записи в одну таблицу — обе записаны корректно (no race condition)",
+        "Шаг 4: make lint && uv run pytest — без ошибок"
+      ],
+      "dependencies": ["TASK-013"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-031",
+      "category": "infrastructure",
+      "priority": "medium",
+      "description": "Логирование (structlog или стандартный logging)",
+      "acceptance_criteria": [
+        "Настроен logging для всего приложения с уровнями DEBUG/INFO/WARNING/ERROR",
+        "Каждый ключевой шаг логируется: получен расход, LLM-ответ, запись в Sheets, ошибки",
+        "Формат: JSON для production, human-readable для dev",
+        "Уровень логирования конфигурируется через Settings"
+      ],
+      "test_steps": [
+        "Шаг 1: Запустить бота, отправить расход — логи появляются в stdout",
+        "Шаг 2: Проверить, что ошибки логируются с traceback",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-003"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-032",
+      "category": "infrastructure",
+      "priority": "medium",
+      "description": "Конфигурация Coolify + финальный Dockerfile",
+      "acceptance_criteria": [
+        "Dockerfile: multi-stage (builder → production), копирует foreman_expense_bot/, alembic/",
+        "CMD запускает миграции + бота: alembic upgrade head && python -m foreman_expense_bot.bot.main",
+        "docker-compose.yml обновлён для production-like окружения",
+        "Документация в README: как задеплоить через Coolify (переменные окружения, подключение GitHub)",
+        "Health check: бот корректно стартует в Docker"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose build — образ собирается без ошибок",
+        "Шаг 2: docker compose up — бот стартует, подключается к БД и Redis",
+        "Шаг 3: Отправить /start — бот отвечает",
+        "Шаг 4: docker compose down — чистое завершение"
+      ],
+      "dependencies": ["TASK-004", "TASK-008"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-033",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Тестовая инфраструктура: conftest.py, фикстуры для PostgreSQL, Redis, мок бота",
+      "acceptance_criteria": [
+        "tests/conftest.py: фикстура db_session — async session к реальному PostgreSQL из docker-compose (profile infra)",
+        "Фикстура создаёт таблицы перед тестом (create_all) и откатывает транзакцию после (rollback), либо truncate",
+        "Фикстура redis_client — подключение к реальному Redis из docker-compose",
+        "Фикстура bot_mock / dispatcher — для тестирования aiogram хендлеров без реального Telegram API",
+        "Тестовый settings override (DATABASE_URL и REDIS_URL указывают на docker-compose infra)",
+        "Makefile target 'test' предполагает, что docker compose --profile infra up -d уже запущен",
+        "pytest-asyncio настроен: asyncio_mode = 'auto'"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run pytest tests/test_smoke.py — smoke-тест подключения к PostgreSQL и Redis проходит",
+        "Шаг 3: Проверить, что фикстура db_session изолирует тесты друг от друга",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-005", "TASK-004"],
+      "status": "pending"
+    }
+  ]
+}
