@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import enum
 import uuid
 
@@ -9,6 +7,7 @@ from sqlalchemy import DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from foreman_expense_bot.db import Base
+from foreman_expense_bot.types import ProjectId
 
 
 class ProjectStatus(enum.StrEnum):
@@ -19,7 +18,7 @@ class ProjectStatus(enum.StrEnum):
 class Project(Base):
     __tablename__ = "projects"
 
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    id: Mapped[ProjectId] = mapped_column(primary_key=True, default=uuid.uuid4)
     address: Mapped[str] = mapped_column(String)
     client_name: Mapped[str | None] = mapped_column(String)
     client_email: Mapped[str | None] = mapped_column(String)

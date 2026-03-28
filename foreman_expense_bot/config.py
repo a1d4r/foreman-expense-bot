@@ -2,6 +2,8 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from foreman_expense_bot.types import TelegramId
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
@@ -12,7 +14,7 @@ class Settings(BaseSettings):
     google_service_account_json: str
     llm_vision_model: str = "anthropic:claude-sonnet-4-20250514"
     llm_text_model: str = "google:gemini-2.0-flash"
-    foreman_telegram_ids: list[int]
+    foreman_telegram_ids: list[TelegramId]
 
 
 @lru_cache(maxsize=1)

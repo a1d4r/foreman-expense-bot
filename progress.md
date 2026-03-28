@@ -107,3 +107,22 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_smoke.py`: обновлён — Helper вместо Foreman для тестов изоляции, проверка `foremen not in tables`
 - `make format && make lint && make test` — all green (12 tests passed)
 - **Status: done**
+
+### 2026-03-28 — TASK-007: Repository layer (project_repo + helper_repo)
+- `foreman_expense_bot/repositories/project_repo.py`: `create_project`, `get_project_by_id`, `list_active_projects`, `archive_project`, `get_projects_by_status`
+- `foreman_expense_bot/repositories/helper_repo.py`: `add_helper` (с реактивацией отозванных), `revoke_helper` (идемпотентный), `list_active_helpers`, `get_active_helper_by_telegram_id`
+- Все функции принимают `AsyncSession`, используют `flush()` (не `commit()`) — контроль транзакции за service layer
+- `NoResultFound` для ненайденных сущностей в `archive`/`revoke`, `IntegrityError` от БД для дубликатов
+- `tests/test_repositories/test_project_repo.py`: 9 тестов (create, create_with_all_fields, get_by_id, archive, get_by_status, empty list, duplicate spreadsheet_id, not found)
+- `tests/test_repositories/test_helper_repo.py`: 10 тестов (add, revoke, reactivation, get_active_by_telegram_id, revoked→None, idempotent revoke, duplicate active, not_found_telegram_id, empty list, revoke_not_found)
+
+**Ревью и исправления:**
+- `list_active_projects` делегирует в `get_projects_by_status` — убрано дублирование запроса
+- Добавлен `.order_by(*.created_at)` в `get_projects_by_status` и `list_active_helpers`
+- `session.scalar()` / `session.scalars()` вместо `session.execute().scalars()` — проще и короче
+- `foreman_expense_bot/types.py`: `ProjectId`, `HelperId`, `TelegramId` (NewType) — строгая типизация ID
+- Типы используются в моделях, репозиториях, конфиге и тестах
+- `pyproject.toml`: `foreman_expense_bot.types` добавлен в `exempt-modules` (ruff flake8-type-checking)
+- Убран `from __future__ import annotations` из всех 11 файлов (Python 3.14 — PEP 649)
+- `make format && make lint && make test` — all green (31 test passed, coverage 97.8%)
+- **Status: done**
