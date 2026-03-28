@@ -182,3 +182,17 @@ Each entry: date, task ID, agent summary, status.
 - Тесты: `test_all_categories` → `@pytest.mark.parametrize` с `get_args(ExpenseCategory.__value__)` (нужен `.__value__` для Python 3.12+ `type` statement)
 - `make format && make lint && make test` — all green (67 tests passed)
 - **Status: done**
+
+### 2026-03-28 — TASK-012: Google client: aiogoogle + ServiceAccountCreds
+- `foreman_expense_bot/services/google_client.py`: `GOOGLE_SCOPES` (spreadsheets + drive), `create_service_account_creds()` — парсит JSON-строку из конфига, создаёт `ServiceAccountCreds` со scopes
+- `foreman_expense_bot/di/providers.py`: `GoogleProvider` — `ServiceAccountCreds` (APP scope, иммутабельный), `Aiogoogle` (REQUEST scope, `async with` yield для корректного закрытия aiohttp.ClientSession)
+- `foreman_expense_bot/di/container.py`: зарегистрирован `GoogleProvider`
+- mypy: импорт `from aiogoogle.client import Aiogoogle` вместо `from aiogoogle import Aiogoogle` — обход динамического `__all__` в aiogoogle
+- ruff: добавлен TC002 в per-file-ignores для `di/providers.py` (runtime-импорт для dishka)
+- deptry: убран `aiogoogle` из DEP002 ignore (теперь используется в коде)
+- `tests/test_services/test_google_client.py`: 5 тестов (valid JSON, scopes, invalid JSON, minimal JSON, private_key preserved)
+- Переименован `GOOGLE_SERVICE_ACCOUNT_JSON` → `GOOGLE_SERVICE_ACCOUNT_FILE` (Path к JSON-ключу вместо inline JSON)
+- `credentials/service_account_test.json` — тестовый файл (в git), `credentials/service_account.json` — реальный ключ (в .gitignore)
+- Обновлены: config.py, .env, .env.example, .env.test, CLAUDE.md, tests/test_config.py
+- `make format && make lint && make test` — all green (73 tests passed)
+- **Status: done**

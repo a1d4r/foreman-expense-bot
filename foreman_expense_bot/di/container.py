@@ -2,13 +2,19 @@ from dishka import AsyncContainer, ValidationSettings, make_async_container
 from dishka.integrations.aiogram import AiogramProvider
 
 from foreman_expense_bot.config import Settings
-from foreman_expense_bot.di.providers import ConfigProvider, DatabaseProvider, RepositoryProvider
+from foreman_expense_bot.di.providers import (
+    ConfigProvider,
+    DatabaseProvider,
+    GoogleProvider,
+    RepositoryProvider,
+)
 
 
 def create_container(settings: Settings) -> AsyncContainer:
     return make_async_container(
         ConfigProvider(),
         DatabaseProvider(),
+        GoogleProvider(),
         RepositoryProvider(),
         AiogramProvider(),
         context={Settings: settings},

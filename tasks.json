@@ -300,7 +300,7 @@
         "Шаг 3: make lint — без ошибок"
       ],
       "dependencies": ["TASK-003"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-013",

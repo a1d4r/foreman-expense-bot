@@ -146,9 +146,11 @@ allowed-confusables = [
 ]
 "tests/**/*.py" = [
   "S101", # Use of assert detected (assert allowed in tests)
+  "S108", # Probable insecure usage of temporary file (test paths only)
   "PLR2004", # Magic value used in comparison
   "PLR6301", # Method could be a function (pytest test methods in classes don't use self)
   "PLC1901", # Empty string comparison (explicit == "" is clearer in tests)
+  "TC003", # stdlib imports needed at runtime for typeguard annotation resolution
 ]
 "tests/conftest.py" = [
   "E402", # Module level import not at top of file (load_dotenv must run before imports)
@@ -156,6 +158,12 @@ allowed-confusables = [
 ]
 "foreman_expense_bot/models/*.py" = [
   "TC003", # datetime must be runtime import for SQLAlchemy Mapped[] annotation resolution
+]
+"foreman_expense_bot/config.py" = [
+  "TC003", # Path must be runtime import for pydantic-settings field type resolution
+]
+"foreman_expense_bot/services/google_client.py" = [
+  "TC003", # Path must be runtime import for typeguard annotation resolution
 ]
 "foreman_expense_bot/services/llm/schemas.py" = [
   "TC003", # datetime must be runtime import for Pydantic Field annotation resolution
@@ -165,6 +173,7 @@ allowed-confusables = [
 ]
 "foreman_expense_bot/di/providers.py" = [
   "PLR6301", # dishka provider methods require self by design
+  "TC002", # Third-party imports must be runtime for dishka annotation resolution
   "TC003", # AsyncIterator must be runtime import for dishka annotation resolution
 ]
 "migrations/versions/*.py" = [
@@ -239,7 +248,6 @@ skip-magic-trailing-comma = true
 [tool.deptry.per_rule_ignores]
 # https://deptry.com/usage/#per-rule-ignores
 DEP002 = [
-  "aiogoogle",
   "aiogram",
   "asyncpg",
   "pydantic",
