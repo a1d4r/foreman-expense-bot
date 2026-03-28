@@ -196,3 +196,15 @@ Each entry: date, task ID, agent summary, status.
 - Обновлены: config.py, .env, .env.example, .env.test, CLAUDE.md, tests/test_config.py
 - `make format && make lint && make test` — all green (73 tests passed)
 - **Status: done**
+
+### 2026-03-28 — TASK-036: Google OAuth2 client: замена ServiceAccount на OAuth2
+- `config.py`: заменён `google_service_account_file: Path` на `google_client_id: str`, `google_client_secret: str`, `google_refresh_token: str`
+- `services/google_client.py`: удалён `create_service_account_creds()`, добавлены `create_user_creds(settings) → UserCreds` и `create_client_creds(settings) → ClientCreds`
+- `GOOGLE_TOKEN_URI` константа для OAuth2 token endpoint
+- `di/providers.py`: `GoogleProvider` предоставляет `UserCreds` (APP), `ClientCreds` (APP), `Aiogoogle(user_creds=..., client_creds=...)` (REQUEST)
+- `.env.example`, `.env.test` обновлены с OAuth2 переменными
+- Удалён `credentials/service_account_test.json`, `.gitignore` упрощён
+- `tests/test_services/test_google_client.py`: 9 тестов (user_creds: refresh_token/scopes/token_uri/no_access_token, client_creds: id/secret/scopes, scopes: spreadsheets/drive)
+- `tests/test_config.py`: обновлён для новых полей конфига
+- `make format && make lint && make test` — all green (77 tests passed)
+- **Status: done**

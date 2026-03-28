@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 
-from aiogoogle.auth.creds import ServiceAccountCreds
+from aiogoogle.auth.creds import ClientCreds, UserCreds
 from aiogoogle.client import Aiogoogle
 from dishka import Provider, Scope, from_context, provide
 from sqlalchemy.ext.asyncio import (
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import (
 from foreman_expense_bot.config import Settings
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
-from foreman_expense_bot.services.google_client import create_service_account_creds
+from foreman_expense_bot.services.google_client import create_client_creds, create_user_creds
 
 
 class ConfigProvider(Provider):
@@ -43,12 +43,18 @@ class DatabaseProvider(Provider):
 
 class GoogleProvider(Provider):
     @provide(scope=Scope.APP)
-    def get_service_account_creds(self, settings: Settings) -> ServiceAccountCreds:
-        return create_service_account_creds(settings.google_service_account_file)
+    def get_user_creds(self, settings: Settings) -> UserCreds:
+        return create_user_creds(settings)
+
+    @provide(scope=Scope.APP)
+    def get_client_creds(self, settings: Settings) -> ClientCreds:
+        return create_client_creds(settings)
 
     @provide(scope=Scope.REQUEST)
-    async def get_aiogoogle(self, creds: ServiceAccountCreds) -> AsyncIterator[Aiogoogle]:
-        async with Aiogoogle(service_account_creds=creds) as aiogoogle:
+    async def get_aiogoogle(
+        self, user_creds: UserCreds, client_creds: ClientCreds
+    ) -> AsyncIterator[Aiogoogle]:
+        async with Aiogoogle(user_creds=user_creds, client_creds=client_creds) as aiogoogle:
             yield aiogoogle
 
 

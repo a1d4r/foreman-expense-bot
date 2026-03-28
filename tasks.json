@@ -864,7 +864,7 @@
         "Шаг 4: make lint && make test — всё зелёное"
       ],
       "dependencies": ["TASK-003", "TASK-035"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-037",

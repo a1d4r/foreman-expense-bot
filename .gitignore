@@ -153,10 +153,6 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
-# Credentials (real service account key)
-credentials/*
-!credentials/service_account_test.json
-
 # Environments
 .env
 .venv

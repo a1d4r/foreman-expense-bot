@@ -162,9 +162,7 @@ allowed-confusables = [
 "foreman_expense_bot/config.py" = [
   "TC003", # Path must be runtime import for pydantic-settings field type resolution
 ]
-"foreman_expense_bot/services/google_client.py" = [
-  "TC003", # Path must be runtime import for typeguard annotation resolution
-]
+"foreman_expense_bot/services/google_client.py" = []
 "foreman_expense_bot/services/llm/schemas.py" = [
   "TC003", # datetime must be runtime import for Pydantic Field annotation resolution
 ]

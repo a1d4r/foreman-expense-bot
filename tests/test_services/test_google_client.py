@@ -1,42 +1,65 @@
-"""Tests for Google client: ServiceAccountCreds creation from file."""
+"""Tests for Google client: OAuth2 UserCreds and ClientCreds creation."""
 
-import json
+from typing import TYPE_CHECKING
 
-from pathlib import Path
+from aiogoogle.client import Aiogoogle
 
-import pytest
+from foreman_expense_bot.services.google_client import (
+    GOOGLE_SCOPES,
+    GOOGLE_TOKEN_URI,
+    create_client_creds,
+    create_user_creds,
+)
 
-from foreman_expense_bot.services.google_client import GOOGLE_SCOPES, create_service_account_creds
+if TYPE_CHECKING:
+    from foreman_expense_bot.config import Settings
 
-TEST_SA_FILE = Path("credentials/service_account_test.json")
+
+class TestCreateUserCreds:
+    def test_refresh_token(self, settings: Settings) -> None:
+        creds = create_user_creds(settings)
+        assert creds["refresh_token"] == "fake-refresh-token"  # noqa: S105
+
+    def test_scopes(self, settings: Settings) -> None:
+        creds = create_user_creds(settings)
+        assert creds["scopes"] == GOOGLE_SCOPES
+
+    def test_token_uri(self, settings: Settings) -> None:
+        creds = create_user_creds(settings)
+        assert creds["token_uri"] == GOOGLE_TOKEN_URI
+
+    def test_no_access_token_initially(self, settings: Settings) -> None:
+        creds = create_user_creds(settings)
+        assert creds["access_token"] is None
 
 
-class TestCreateServiceAccountCreds:
-    def test_creates_creds_from_file(self) -> None:
-        creds = create_service_account_creds(TEST_SA_FILE)
+class TestCreateClientCreds:
+    def test_client_id(self, settings: Settings) -> None:
+        creds = create_client_creds(settings)
+        assert creds["client_id"] == "fake-client-id.apps.googleusercontent.com"
 
-        assert creds.scopes == GOOGLE_SCOPES
-        assert creds["project_id"] == "test-project-123"
-        assert creds["client_email"] == "test@test-project-123.iam.gserviceaccount.com"
-        assert creds["type"] == "service_account"
+    def test_client_secret(self, settings: Settings) -> None:
+        creds = create_client_creds(settings)
+        assert creds["client_secret"] == "fake-client-secret"  # noqa: S105
 
-    def test_scopes_include_spreadsheets_and_drive(self) -> None:
+    def test_scopes(self, settings: Settings) -> None:
+        creds = create_client_creds(settings)
+        assert creds["scopes"] == GOOGLE_SCOPES
+
+
+class TestAiogoogleInitialization:
+    async def test_aiogoogle_accepts_oauth2_creds(self, settings: Settings) -> None:
+        user_creds = create_user_creds(settings)
+        client_creds = create_client_creds(settings)
+
+        async with Aiogoogle(user_creds=user_creds, client_creds=client_creds) as aio:
+            assert aio.user_creds is not None
+            assert aio.client_creds is not None
+
+
+class TestGoogleScopes:
+    def test_includes_spreadsheets(self) -> None:
         assert "https://www.googleapis.com/auth/spreadsheets" in GOOGLE_SCOPES
+
+    def test_includes_drive(self) -> None:
         assert "https://www.googleapis.com/auth/drive" in GOOGLE_SCOPES
-
-    def test_file_not_found_raises_error(self, tmp_path: Path) -> None:
-        missing = tmp_path / "does_not_exist.json"
-        with pytest.raises(FileNotFoundError):
-            create_service_account_creds(missing)
-
-    def test_invalid_json_raises_error(self, tmp_path: Path) -> None:
-        bad_file = tmp_path / "bad.json"
-        bad_file.write_text("not-a-json")
-        with pytest.raises(json.JSONDecodeError):
-            create_service_account_creds(bad_file)
-
-    def test_private_key_preserved(self) -> None:
-        creds = create_service_account_creds(TEST_SA_FILE)
-
-        expected = json.loads(TEST_SA_FILE.read_text(encoding="utf-8"))
-        assert creds["private_key"] == expected["private_key"]
