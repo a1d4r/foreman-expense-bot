@@ -30,8 +30,10 @@
       "Added Redis as infrastructure component (FSM storage + active project)",
       "Single-tenant: FOREMAN_TELEGRAM_IDS list in .env (foreman + debug, full access)",
       "Two roles only: foreman (from config) and helper (from DB)",
-      "helpers.telegram_id is UNIQUE, re-add = reactivation"
-    ]
+      "helpers.telegram_id is UNIQUE, re-add = reactivation",
+      "dishka DI framework for dependency management (APP/REQUEST scopes, auto-wiring)"
+    ],
+    "dependency_injection": "dishka with aiogram integration. Scopes: APP (Settings, engine, sessionmaker) → REQUEST (session, repos, services). setup_dishka(container, dp, auto_inject=True). Repos are classes with __init__(self, session: AsyncSession). Handlers use FromDishka[T]. Middleware uses data['dishka_container']."
   },
   "tasks": [
     {
@@ -420,7 +422,7 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_start.py -v — все тесты проходят",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-010", "TASK-033"],
+      "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-010", "TASK-033", "TASK-035"],
       "status": "pending"
     },
     {
@@ -447,7 +449,7 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_projects.py -v — все тесты проходят",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-011", "TASK-014", "TASK-015", "TASK-018", "TASK-033"],
+      "dependencies": ["TASK-011", "TASK-014", "TASK-015", "TASK-018", "TASK-033", "TASK-035"],
       "status": "pending"
     },
     {
@@ -628,7 +630,7 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_helpers.py -v",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-007", "TASK-009", "TASK-018", "TASK-033"],
+      "dependencies": ["TASK-007", "TASK-009", "TASK-018", "TASK-033", "TASK-035"],
       "status": "pending"
     },
     {
@@ -805,6 +807,41 @@
       ],
       "dependencies": ["TASK-006", "TASK-033"],
       "status": "done"
+    },
+    {
+      "id": "TASK-035",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Внедрение dishka DI: провайдеры, рефакторинг репозиториев в классы, интеграция с aiogram",
+      "acceptance_criteria": [
+        "dishka[aiogram] добавлен через uv add",
+        "foreman_expense_bot/di/__init__.py, providers.py, container.py созданы",
+        "ConfigProvider: Settings доступен через from_context (scope=APP)",
+        "DatabaseProvider: AsyncEngine (APP, yield → dispose), async_sessionmaker (APP), AsyncSession (REQUEST, yield → close)",
+        "RepositoryProvider: ProjectRepo и HelperRepo (REQUEST, auto-wire через provide(Class))",
+        "foreman_expense_bot/repositories/project_repo.py: рефакторинг из модульных функций в класс ProjectRepo(session: AsyncSession) с методами create, get_by_id, list_active, archive, get_by_status",
+        "foreman_expense_bot/repositories/helper_repo.py: рефакторинг из модульных функций в класс HelperRepo(session: AsyncSession) с методами add, revoke, list_active, get_active_by_telegram_id",
+        "foreman_expense_bot/db.py: убраны module-level engine и async_session_factory (перенесены в DatabaseProvider). Остаётся только Base (DeclarativeBase)",
+        "foreman_expense_bot/di/container.py: функция create_container(settings: Settings) → AsyncContainer, собирающая все провайдеры + AiogramProvider",
+        "foreman_expense_bot/bot/main.py: создаёт контейнер через create_container(), вызывает setup_dishka(container, dp, auto_inject=True), закрывает контейнер в finally",
+        "foreman_expense_bot/bot/middlewares/auth.py: AuthMiddleware получает AsyncSession через data['dishka_container'] вместо session_factory в конструкторе. foreman_telegram_ids получает из Settings через контейнер или from_context",
+        "migrations/env.py: обновлён для работы без module-level engine (получает database_url из Settings напрямую)",
+        "tests/conftest.py: обновлены фикстуры — db_session использует тестовый dishka-контейнер или предоставляет AsyncSession напрямую",
+        "tests/test_repositories/: обновлены — используют классы ProjectRepo/HelperRepo вместо модульных функций",
+        "tests/test_middlewares/test_auth.py: обновлены — AuthMiddleware больше не принимает session_factory",
+        "ValidationSettings включены в контейнере (nothing_overridden, implicit_override)",
+        "make lint && make test — всё зелёное"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python -c 'from dishka import make_async_container; print(\"OK\")' — dishka установлен",
+        "Шаг 2: uv run python -c 'from foreman_expense_bot.di.container import create_container; print(\"OK\")' — контейнер создаётся без ошибок",
+        "Шаг 3: uv run pytest tests/test_repositories/ -v — все тесты репозиториев проходят с классами",
+        "Шаг 4: uv run pytest tests/test_middlewares/ -v — тесты auth middleware проходят",
+        "Шаг 5: uv run pytest tests/ -v — все тесты проходят",
+        "Шаг 6: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-033"],
+      "status": "pending"
     }
   ]
 }

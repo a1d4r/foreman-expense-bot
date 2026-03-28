@@ -1,8 +1,8 @@
 # PRD: Telegram-бот для учёта расходов прораба
 
-**Версия:** 1.3
-**Дата:** 27 марта 2026
-**Статус:** Черновик (обновлён: переход на aiogoogle)
+**Версия:** 1.4
+**Дата:** 28 марта 2026
+**Статус:** Черновик (обновлён: добавлен dishka DI)
 
 ---
 
@@ -363,6 +363,7 @@ Telegram-бот, который позволяет прорабу фиксиро
 |-----------|------------|-------------|
 | Язык | Python 3.11+ | Выбор пользователя, богатая экосистема для ML/AI |
 | Telegram-бот | aiogram 3.x | Асинхронный, FSM из коробки, активное сообщество |
+| DI-фреймворк | **dishka** | Async-native DI с иерархическими скоупами (APP/REQUEST), auto-wiring, интеграция с aiogram |
 | База данных | PostgreSQL 16 | Надёжность, JSON-поддержка, полнотекстовый поиск |
 | ORM | SQLAlchemy 2.0 + alembic | Async-поддержка, миграции |
 | Google Sheets + Drive | **aiogoogle** + Google Service Account | Единый async-клиент для Sheets API v4 и Drive API v3. Нативный asyncio, не блокирует event loop aiogram. Сервисный аккаунт не требует OAuth |
@@ -829,6 +830,68 @@ COPY alembic.ini .
 
 CMD ["uv", "run", "python", "-m", "src.bot.main"]
 ```
+
+### 4.8 Dependency Injection: dishka
+
+Для управления зависимостями используется **dishka** — async-native DI-фреймворк с иерархическими скоупами, auto-wiring и нативной интеграцией с aiogram.
+
+**Обоснование:**
+- Устраняет module-level singletons (engine, session_factory) — всё управляется контейнером
+- Гарантированный cleanup ресурсов (engine.dispose(), session.close()) через generator-финализацию
+- Нативная интеграция с aiogram: `setup_dishka(container, dp, auto_inject=True)` → `FromDishka[T]` в хендлерах
+- Тестируемость: в тестах собирается отдельный контейнер с тестовыми провайдерами
+- Единая точка конфигурации зависимостей — провайдеры по доменам
+
+**Скоупы:**
+- **APP**: `Settings`, `AsyncEngine`, `async_sessionmaker`, Redis-клиент, Google-клиент (живут всё время работы бота)
+- **REQUEST**: `AsyncSession`, репозитории, сервисы (создаются на каждый Telegram Update, cleanup автоматический)
+
+**Структура провайдеров:**
+
+```python
+# foreman_expense_bot/di/providers.py
+from dishka import Provider, Scope, provide, from_context
+
+class ConfigProvider(Provider):
+    settings = from_context(provides=Settings, scope=Scope.APP)
+
+class DatabaseProvider(Provider):
+    # APP: engine (yield → dispose), sessionmaker
+    # REQUEST: session (yield → close)
+
+class RepositoryProvider(Provider):
+    scope = Scope.REQUEST
+    project_repo = provide(ProjectRepo)
+    helper_repo = provide(HelperRepo)
+
+class ServiceProvider(Provider):
+    scope = Scope.REQUEST
+    # project_service, expense_service, transfer_service...
+```
+
+**Интеграция с aiogram:**
+
+```python
+container = make_async_container(
+    ConfigProvider(), DatabaseProvider(),
+    RepositoryProvider(), ServiceProvider(),
+    AiogramProvider(),
+    context={Settings: settings},
+)
+setup_dishka(container=container, router=dp, auto_inject=True)
+```
+
+**Хендлеры:**
+
+```python
+@router.message(CommandStart())
+async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> None:
+    ...
+```
+
+**Middleware (AuthMiddleware):** Dishka `@inject` не работает в aiogram middleware — зависимости достаются напрямую через `data["dishka_container"]`.
+
+**Тесты:** Собирается отдельный контейнер с тестовыми провайдерами (реальный PostgreSQL, моки Google API/LLM).
 
 ---
 
