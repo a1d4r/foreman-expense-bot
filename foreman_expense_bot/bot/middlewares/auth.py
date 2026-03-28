@@ -52,7 +52,7 @@ class AuthMiddleware(BaseMiddleware):
             self._cache[telegram_id] = (role, time.time())
 
         if role is None:
-            logger.info("Blocked unauthorized user {}", telegram_id)
+            logger.bind(user_id=telegram_id).info("Blocked unauthorized user")
             await self._reply_unauthorized(event)
             return None
 

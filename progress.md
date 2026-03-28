@@ -233,3 +233,22 @@ Each entry: date, task ID, agent summary, status.
 - Тесты полностью типизированы (фикстуры, параметры, возвращаемые типы)
 - `make format && make lint && make test` — all green (102 tests passed, sheets/client.py 100% coverage)
 - **Status: done**
+
+### 2026-03-29 — TASK-031: Логирование (loguru)
+- `foreman_expense_bot/logging.py`: `_InterceptHandler` (stdlib → loguru) + `setup_logging(settings)` + `_text_format(record)`
+- `config.py`: `log_level: Literal["TRACE", "DEBUG", ..., "CRITICAL"] = "INFO"`, `log_format: Literal["text", "json"] = "text"`
+- `bot/main.py`: `setup_logging(settings)` — первый вызов в `main()`, до создания Bot/Dispatcher. Логи `Starting bot` и `Shutting down bot`
+- `_InterceptHandler`: перехватывает все stdlib logging записи (aiogram, stamina, sqlalchemy, aiogoogle) → loguru. `logging.basicConfig(handlers=[...], level=0, force=True)`
+- Text-формат: кастомный `_text_format()` — цветной, `diagnose=True`, `backtrace=True`, **bind-переменные видны** (`user_id=12345`)
+- JSON-формат: `serialize=True`, `diagnose=False`, `backtrace=False` (для production, extra включён автоматически)
+- `auth.py`: `logger.bind(user_id=telegram_id)` для обогащения логов
+- `.env.example`: добавлены `LOG_LEVEL`, `LOG_FORMAT`
+- `tests/test_logging.py`: 7 тестов — text output, JSON output, level filtering, bind extra visible, stdlib→loguru interception, debug filtering, exception traceback
+- `_clean_logger` фикстура восстанавливает и loguru handlers, и stdlib `logging.root` state
+
+**Ревью и исправления:**
+- `log_level` заменён на `Literal[...]` — невалидные значения отсеиваются pydantic
+- `_clean_logger` восстанавливает `logging.root.handlers` и `logging.root.level` (ранее только loguru)
+- Добавлен `_text_format()` — кастомный формат с условным отображением `extra` (bind-переменных)
+- `make format && make lint && make test` — all green (109 tests passed, logging.py 94.6% coverage)
+- **Status: done**

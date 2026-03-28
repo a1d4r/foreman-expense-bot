@@ -10,10 +10,14 @@ from loguru import logger
 from foreman_expense_bot.bot.middlewares import AuthMiddleware
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.di import create_container
+from foreman_expense_bot.logging import setup_logging
 
 
 async def main() -> None:
     settings = get_settings()
+    setup_logging(settings)
+
+    logger.info("Starting bot")
 
     bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     storage = RedisStorage.from_url(settings.redis_url)
@@ -28,6 +32,7 @@ async def main() -> None:
     try:
         await dp.start_polling(bot)
     finally:
+        logger.info("Shutting down bot")
         try:
             await container.close()
         finally:
@@ -35,5 +40,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logger.info("Starting bot")
     asyncio.run(main())

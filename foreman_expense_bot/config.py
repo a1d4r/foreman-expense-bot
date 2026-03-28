@@ -1,3 +1,5 @@
+from typing import Literal
+
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,6 +19,10 @@ class Settings(BaseSettings):
     llm_vision_model: str = "anthropic:claude-sonnet-4-20250514"
     llm_text_model: str = "google:gemini-2.0-flash"
     foreman_telegram_ids: list[TelegramId]
+    log_level: Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"] = (
+        "INFO"
+    )
+    log_format: Literal["text", "json"] = "text"
 
 
 @lru_cache(maxsize=1)
