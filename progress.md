@@ -126,3 +126,13 @@ Each entry: date, task ID, agent summary, status.
 - Убран `from __future__ import annotations` из всех 11 файлов (Python 3.14 — PEP 649)
 - `make format && make lint && make test` — all green (31 test passed, coverage 97.8%)
 - **Status: done**
+
+### 2026-03-28 — TASK-008: Точка входа бота: Dispatcher, Router, Redis FSM storage
+- `foreman_expense_bot/bot/main.py`: фабрики `create_bot()` и `create_dispatcher()` + `main()` с polling
+- `Bot` с `DefaultBotProperties(parse_mode=ParseMode.HTML)`, token из Settings
+- `Dispatcher` с `RedisStorage.from_url(settings.redis_url)` — FSM-состояния переживают рестарт
+- Фабричные функции (не module-level) — можно импортировать без .env
+- `foreman_expense_bot/bot/handlers/__init__.py` — заготовка для будущих роутеров
+- Dockerfile CMD уже корректен (`python -m foreman_expense_bot.bot.main`)
+- `make format && make lint && make test` — all green (31 test passed)
+- **Status: done**
