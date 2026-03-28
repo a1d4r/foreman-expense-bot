@@ -721,8 +721,8 @@
     {
       "id": "TASK-031",
       "category": "infrastructure",
-      "priority": "medium",
-      "description": "Логирование (structlog или стандартный logging)",
+      "priority": "critical",
+      "description": "Логирование (loguru)",
       "acceptance_criteria": [
         "Настроен logging для всего приложения с уровнями DEBUG/INFO/WARNING/ERROR",
         "Каждый ключевой шаг логируется: получен расход, LLM-ответ, запись в Sheets, ошибки",
@@ -869,7 +869,7 @@
     {
       "id": "TASK-037",
       "category": "infrastructure",
-      "priority": "high",
+      "priority": "critical",
       "description": "CLI-скрипт для получения OAuth2 refresh_token (scripts/google_oauth.py)",
       "acceptance_criteria": [
         "scripts/google_oauth.py: CLI-скрипт для одноразовой OAuth2 авторизации",
