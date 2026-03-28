@@ -136,3 +136,18 @@ Each entry: date, task ID, agent summary, status.
 - Dockerfile CMD уже корректен (`python -m foreman_expense_bot.bot.main`)
 - `make format && make lint && make test` — all green (31 test passed)
 - **Status: done**
+
+### 2026-03-28 — TASK-009: Auth middleware (FOREMAN_TELEGRAM_IDS + helpers)
+- `foreman_expense_bot/bot/middlewares/auth.py`: `AuthMiddleware(BaseMiddleware)` — `dp.update.outer_middleware()`
+- `UserRole(StrEnum)`: `foreman`, `helper` — lowercase name==value
+- Две роли: `foreman` (из `set(settings.foreman_telegram_ids)`, O(1) lookup) и `helper` (DB-запрос через `get_active_helper_by_telegram_id`)
+- In-memory TTL-кеш: `dict[TelegramId, tuple[UserRole | None, float]]` + `time.time()`, `cache_ttl` параметр `__init__` (default 60 сек)
+- `user_role` передаётся в `data["user_role"]` для handler-ов
+- Блокировка неавторизованных: `Message.answer()` / `CallbackQuery.answer(show_alert=True)`
+- `session_factory` через конструктор (dependency injection для тестируемости)
+- `foreman_expense_bot/bot/main.py`: регистрация middleware в `create_dispatcher()`, импорт через re-export из `__init__.py`
+- Тесты: реальные aiogram pydantic-модели (Update, Message, CallbackQuery), `_mock_answer()` через `object.__setattr__` для обхода frozen-моделей, `time_machine` для TTL-тестов
+- `tests/test_middlewares/test_auth.py`: 12 тестов (foreman/helper passes, event without user, unauthorized message/callback/unsupported update type, revoked helper, cache prevents DB queries, TTL expiration, new helper after cache, foreman no DB)
+- `time-machine` добавлен в dev-зависимости
+- `make format && make lint && make test` — all green (42 tests passed, auth.py coverage 93.5%)
+- **Status: done**

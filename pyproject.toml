@@ -31,6 +31,7 @@ dev = [
     "pytest-alembic>=0.12.1",
     "pytest-mock-resources[docker,redis]>=2.12.4",
     "psycopg2-binary>=2.9.11",
+    "time-machine>=3.2.0",
 ]
 
 [tool.uv]
