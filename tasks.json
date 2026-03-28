@@ -28,12 +28,14 @@
       "Added repositories/ layer for data access",
       "Added revoked_at to helpers table for soft delete",
       "Added Redis as infrastructure component (FSM storage + active project)",
+      "Google OAuth2 (UserCreds + ClientCreds) instead of Service Account — SA can't create spreadsheets properly",
+      "Dedicated Google account (not foreman's personal) acts as pseudo-service account via OAuth2",
       "Single-tenant: FOREMAN_TELEGRAM_IDS list in .env (foreman + debug, full access)",
       "Two roles only: foreman (from config) and helper (from DB)",
       "helpers.telegram_id is UNIQUE, re-add = reactivation",
       "dishka DI framework for dependency management (APP/REQUEST scopes, auto-wiring)"
     ],
-    "dependency_injection": "dishka with aiogram integration. Scopes: APP (Settings, engine, sessionmaker) → REQUEST (session, repos, services). setup_dishka(container, dp, auto_inject=True). Repos are classes with __init__(self, session: AsyncSession). Handlers use FromDishka[T]. Middleware uses data['dishka_container']."
+    "dependency_injection": "dishka with aiogram integration. Scopes: APP (Settings, engine, sessionmaker, UserCreds, ClientCreds) → REQUEST (session, Aiogoogle, repos, services). setup_dishka(container, dp, auto_inject=True). Repos are classes with __init__(self, session: AsyncSession). Handlers use FromDishka[T]. Middleware uses data['dishka_container']."
   },
   "tasks": [
     {
@@ -287,20 +289,13 @@
       "id": "TASK-012",
       "category": "integration",
       "priority": "critical",
-      "description": "Google client: инициализация aiogoogle + ServiceAccountCreds",
+      "description": "[OBSOLETE] Google client: инициализация aiogoogle + ServiceAccountCreds. Заменён на TASK-036 (OAuth2)",
       "acceptance_criteria": [
-        "foreman_expense_bot/services/google_client.py: загрузка credentials из settings.google_service_account_json",
-        "ServiceAccountCreds с scopes: spreadsheets + drive",
-        "Функция-фабрика get_aiogoogle() -> Aiogoogle",
-        "Async context manager для удобного использования"
+        "OBSOLETE — заменён на TASK-036. Service Account не может полноценно создавать Google Spreadsheets."
       ],
-      "test_steps": [
-        "Шаг 1: Создать тестовый .env с Google Service Account JSON",
-        "Шаг 2: uv run python -c 'from foreman_expense_bot.services.google_client import get_aiogoogle; print(\"OK\")' — импорт без ошибок",
-        "Шаг 3: make lint — без ошибок"
-      ],
+      "test_steps": [],
       "dependencies": ["TASK-003"],
-      "status": "done"
+      "status": "obsolete"
     },
     {
       "id": "TASK-013",
@@ -309,7 +304,7 @@
       "description": "Sheets client: CRUD-обёртка над aiogoogle (Sheets API v4)",
       "acceptance_criteria": [
         "foreman_expense_bot/services/sheets/client.py: async функции create_spreadsheet(), append_row(), get_values(), batch_update()",
-        "Все функции используют get_aiogoogle() и aiogoogle.discover('sheets', 'v4')",
+        "Все функции принимают Aiogoogle как параметр (инжектится через dishka) и используют aiogoogle.as_user()",
         "append_row использует valueInputOption='USER_ENTERED' для корректной обработки дат",
         "Обработка ошибок: retry 3 раза с экспоненциальным backoff при 429/503"
       ],
@@ -318,7 +313,7 @@
         "Шаг 2: Проверить, что дата записывается как Date, а не текст",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-012"],
+      "dependencies": ["TASK-036"],
       "status": "pending"
     },
     {
@@ -349,9 +344,10 @@
       "description": "Drive service: папки, загрузка файлов, шаринг",
       "acceptance_criteria": [
         "foreman_expense_bot/services/storage/drive.py: async функции create_folder(), upload_file(), share_file()",
-        "create_folder(name, parent_id) — создаёт папку, возвращает folder_id",
-        "upload_file(file_bytes, filename, mime_type, folder_id) — загружает файл через tempfile, возвращает {id, webViewLink}",
-        "share_file(file_id, email, role) — расшаривает файл/папку по email",
+        "Все функции принимают Aiogoogle как параметр (инжектится через dishka) и используют aiogoogle.as_user()",
+        "create_folder(aiogoogle, name, parent_id) — создаёт папку, возвращает folder_id",
+        "upload_file(aiogoogle, file_bytes, filename, mime_type, folder_id) — загружает файл через tempfile, возвращает {id, webViewLink}",
+        "share_file(aiogoogle, file_id, email, role) — расшаривает файл/папку по email",
         "Формат имени файла чека: ГГГГ-ММ-ДД_Описание_Сумма.ext"
       ],
       "test_steps": [
@@ -359,7 +355,7 @@
         "Шаг 2: Расшарить файл по email, проверить что permission создан",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-012"],
+      "dependencies": ["TASK-036"],
       "status": "pending"
     },
     {
@@ -842,6 +838,54 @@
       ],
       "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-033"],
       "status": "done"
+    },
+    {
+      "id": "TASK-036",
+      "category": "integration",
+      "priority": "critical",
+      "description": "Google OAuth2 client: замена ServiceAccount на OAuth2 (UserCreds + ClientCreds)",
+      "acceptance_criteria": [
+        "foreman_expense_bot/config.py: заменить google_service_account_file: Path на google_client_id: str, google_client_secret: str, google_refresh_token: str",
+        "foreman_expense_bot/services/google_client.py: удалить create_service_account_creds(), добавить create_user_creds(settings) → UserCreds и create_client_creds(settings) → ClientCreds",
+        "UserCreds: refresh_token из settings, token_uri='https://oauth2.googleapis.com/token', scopes (spreadsheets + drive)",
+        "ClientCreds: client_id и client_secret из settings, scopes",
+        "foreman_expense_bot/di/providers.py: GoogleProvider предоставляет UserCreds (APP), ClientCreds (APP), Aiogoogle(user_creds=..., client_creds=...) (REQUEST, yield)",
+        ".env.example обновлён: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN",
+        ".env.test обновлён с тестовыми значениями для OAuth2",
+        "Удалить credentials/service_account_test.json (больше не нужен)",
+        "tests/test_services/test_google_client.py: обновлены — тесты create_user_creds() и create_client_creds()",
+        "tests/test_config.py: обновлены для новых полей конфига",
+        "make lint && make test — всё зелёное"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python -c 'from foreman_expense_bot.services.google_client import create_user_creds, create_client_creds; print(\"OK\")' — импорт без ошибок",
+        "Шаг 2: uv run pytest tests/test_services/test_google_client.py -v — все тесты проходят",
+        "Шаг 3: uv run pytest tests/test_config.py -v — тесты конфига проходят",
+        "Шаг 4: make lint && make test — всё зелёное"
+      ],
+      "dependencies": ["TASK-003", "TASK-035"],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-037",
+      "category": "infrastructure",
+      "priority": "high",
+      "description": "CLI-скрипт для получения OAuth2 refresh_token (scripts/google_oauth.py)",
+      "acceptance_criteria": [
+        "scripts/google_oauth.py: CLI-скрипт для одноразовой OAuth2 авторизации",
+        "Принимает GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET (из аргументов или .env)",
+        "Открывает браузер → авторизация Google-аккаунта → получает authorization code",
+        "Обменивает code на refresh_token через token endpoint",
+        "Выводит GOOGLE_REFRESH_TOKEN=... для вставки в .env",
+        "Инструкция по использованию в docstring скрипта",
+        "make lint — без ошибок"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python scripts/google_oauth.py --help — выводит инструкцию",
+        "Шаг 2: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-036"],
+      "status": "pending"
     }
   ]
 }

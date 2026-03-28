@@ -1,8 +1,8 @@
 # PRD: Telegram-бот для учёта расходов прораба
 
-**Версия:** 1.4
+**Версия:** 1.5
 **Дата:** 28 марта 2026
-**Статус:** Черновик (обновлён: добавлен dishka DI)
+**Статус:** Черновик (обновлён: OAuth2 вместо Service Account)
 
 ---
 
@@ -366,7 +366,7 @@ Telegram-бот, который позволяет прорабу фиксиро
 | DI-фреймворк | **dishka** | Async-native DI с иерархическими скоупами (APP/REQUEST), auto-wiring, интеграция с aiogram |
 | База данных | PostgreSQL 16 | Надёжность, JSON-поддержка, полнотекстовый поиск |
 | ORM | SQLAlchemy 2.0 + alembic | Async-поддержка, миграции |
-| Google Sheets + Drive | **aiogoogle** + Google Service Account | Единый async-клиент для Sheets API v4 и Drive API v3. Нативный asyncio, не блокирует event loop aiogram. Сервисный аккаунт не требует OAuth |
+| Google Sheets + Drive | **aiogoogle** + Google OAuth2 (отдельный аккаунт) | Единый async-клиент для Sheets API v4 и Drive API v3. Нативный asyncio, не блокирует event loop aiogram. Отдельный Google-аккаунт через OAuth2 (refresh_token) |
 | LLM (все задачи) | **pydantic-ai** — единый фреймворк | См. раздел 4.4 — model-agnostic, типобезопасный, structured output из коробки |
 | Хостинг | VPS (Ubuntu 22.04+) | Полный контроль, предсказуемые затраты |
 | Развёртывание | Coolify + GitHub | Автоматический деплой при push в main |
@@ -431,7 +431,7 @@ foreman-bot/
 │   │   └── middlewares/
 │   │       └── auth.py         # Проверка прав доступа
 │   ├── services/
-│   │   ├── google_client.py        # Инициализация aiogoogle + ServiceAccountCreds
+│   │   ├── google_client.py        # Инициализация aiogoogle + OAuth2 (UserCreds + ClientCreds)
 │   │   ├── llm/
 │   │   │   ├── agents.py           # Pydantic-ai агенты (receipt_agent, text_expense_agent)
 │   │   │   ├── schemas.py          # Pydantic-модели для output (ReceiptResult, TextExpenseResult)
@@ -559,176 +559,221 @@ receipt = result.output  # Тот же ReceiptResult
 - Можно использовать разные провайдеры для vision и text задач (например, Gemini Flash для текста, Claude Sonnet для фото)
 - При невалидном ответе от LLM pydantic-ai автоматически делает retry с описанием ошибки валидации
 
-### 4.5 Google APIs через aiogoogle
+### 4.5 Google APIs через aiogoogle (OAuth2)
 
 Вместо синхронных библиотек `gspread` и `google-api-python-client` используется **[aiogoogle](https://github.com/omarryhan/aiogoogle)** — полностью асинхронный клиент для Google APIs, работающий через Discovery Service. Это позволяет не блокировать event loop aiogram при работе с Google Sheets и Drive.
+
+**Почему OAuth2, а не Service Account:**
+- Service Account создаёт таблицы на своём внутреннем Drive — прораб их не видит без шаринга
+- Service Account не может полноценно создавать Google Spreadsheets (ограничения API)
+- OAuth2 с отдельным Google-аккаунтом решает обе проблемы: таблицы принадлежат аккаунту, шаринг работает штатно
+
+**Схема авторизации:**
+- Создаётся отдельный Google-аккаунт (не личный прораба), который выступает как «псевдо-сервисный»
+- В Google Cloud Console создаётся OAuth2 Desktop App → `client_id` + `client_secret`
+- Одноразовый CLI-скрипт `scripts/google_oauth.py` выполняет OAuth2 flow → получает `refresh_token`
+- Бот использует `refresh_token` для автоматического обновления `access_token` при каждом запуске
+- Таблицы создаются от имени этого аккаунта, затем шарятся прорабу (edit) и заказчику (view)
 
 **Обоснование выбора aiogoogle:**
 - Нативный asyncio — не блокирует event loop (в отличие от gspread, который синхронный)
 - Единая библиотека для Sheets API v4 и Drive API v3 (вместо двух отдельных: gspread + google-api-python-client)
-- Поддержка Service Account из коробки через `ServiceAccountCreds`
+- Поддержка OAuth2 (UserCreds) и Service Account из коробки
 - Работа с любым Google API через единый Discovery-based интерфейс
 - Поддержка загрузки файлов через `upload_file` параметр
 - Лёгкая библиотека без тяжёлых зависимостей
 
-**Инициализация клиента (Service Account):**
+**Переменные окружения:**
+
+```env
+GOOGLE_CLIENT_ID=...              # OAuth2 Desktop app client ID
+GOOGLE_CLIENT_SECRET=...          # OAuth2 client secret
+GOOGLE_REFRESH_TOKEN=...          # Получается однократно через scripts/google_oauth.py
+```
+
+**Инициализация клиента (OAuth2):**
 
 ```python
-# src/services/google_client.py
-import json
-from aiogoogle import Aiogoogle
-from aiogoogle.auth.creds import ServiceAccountCreds
-from src.config import settings
+# foreman_expense_bot/services/google_client.py
+from aiogoogle.auth.creds import UserCreds, ClientCreds
 
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive",
 ]
 
-def _load_service_account_creds() -> ServiceAccountCreds:
-    """Загружает credentials из JSON-файла сервисного аккаунта."""
-    service_account_key = json.loads(settings.google_service_account_json)
-    return ServiceAccountCreds(scopes=SCOPES, **service_account_key)
+def create_user_creds(settings: Settings) -> UserCreds:
+    """Создаёт UserCreds из refresh_token в конфиге."""
+    return UserCreds(
+        access_token=None,  # будет получен автоматически при первом запросе
+        refresh_token=settings.google_refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        scopes=SCOPES,
+    )
 
-sa_creds = _load_service_account_creds()
+def create_client_creds(settings: Settings) -> ClientCreds:
+    """Создаёт ClientCreds из client_id/client_secret в конфиге."""
+    return ClientCreds(
+        client_id=settings.google_client_id,
+        client_secret=settings.google_client_secret,
+        scopes=SCOPES,
+    )
+```
 
-async def get_aiogoogle() -> Aiogoogle:
-    """Фабрика Aiogoogle-клиента для использования в хендлерах."""
-    return Aiogoogle(service_account_creds=sa_creds)
+**DI-провайдер (dishka):**
+
+```python
+# foreman_expense_bot/di/providers.py
+class GoogleProvider(Provider):
+    @provide(scope=Scope.APP)
+    def get_user_creds(self, settings: Settings) -> UserCreds:
+        return create_user_creds(settings)
+
+    @provide(scope=Scope.APP)
+    def get_client_creds(self, settings: Settings) -> ClientCreds:
+        return create_client_creds(settings)
+
+    @provide(scope=Scope.REQUEST)
+    async def get_aiogoogle(
+        self, user_creds: UserCreds, client_creds: ClientCreds,
+    ) -> AsyncIterator[Aiogoogle]:
+        async with Aiogoogle(user_creds=user_creds, client_creds=client_creds) as aiogoogle:
+            yield aiogoogle
 ```
 
 **Работа с Google Sheets API v4 (примеры):**
 
 ```python
-# src/services/sheets/client.py
-from src.services.google_client import get_aiogoogle, sa_creds
+# foreman_expense_bot/services/sheets/client.py
 
-async def create_spreadsheet(title: str) -> dict:
+async def create_spreadsheet(aiogoogle: Aiogoogle, title: str) -> dict:
     """Создаёт новую Google Таблицу."""
-    async with await get_aiogoogle() as aiogoogle:
-        sheets_v4 = await aiogoogle.discover("sheets", "v4")
-        spreadsheet = await aiogoogle.as_service_account(
-            sheets_v4.spreadsheets.create(
-                json={
-                    "properties": {"title": title},
-                    "sheets": [
-                        {"properties": {"title": "Расходы"}},
-                        {"properties": {"title": "Переводы"}},
-                        {"properties": {"title": "Сводка"}},
-                    ],
-                }
-            )
+    sheets_v4 = await aiogoogle.discover("sheets", "v4")
+    return await aiogoogle.as_user(
+        sheets_v4.spreadsheets.create(
+            json={
+                "properties": {"title": title},
+                "sheets": [
+                    {"properties": {"title": "Расходы"}},
+                    {"properties": {"title": "Переводы"}},
+                    {"properties": {"title": "Сводка"}},
+                ],
+            }
         )
-        return spreadsheet
+    )
 
-async def append_row(spreadsheet_id: str, sheet_name: str, values: list) -> None:
+async def append_row(aiogoogle: Aiogoogle, spreadsheet_id: str, sheet_name: str, values: list) -> None:
     """Добавляет строку в конец листа."""
-    async with await get_aiogoogle() as aiogoogle:
-        sheets_v4 = await aiogoogle.discover("sheets", "v4")
-        await aiogoogle.as_service_account(
-            sheets_v4.spreadsheets.values.append(
-                spreadsheetId=spreadsheet_id,
-                range=f"{sheet_name}!A:G",
-                valueInputOption="USER_ENTERED",
-                json={"values": [values]},
-            )
+    sheets_v4 = await aiogoogle.discover("sheets", "v4")
+    await aiogoogle.as_user(
+        sheets_v4.spreadsheets.values.append(
+            spreadsheetId=spreadsheet_id,
+            range=f"{sheet_name}!A:G",
+            valueInputOption="USER_ENTERED",
+            json={"values": [values]},
         )
+    )
 
-async def get_values(spreadsheet_id: str, range_name: str) -> list:
+async def get_values(aiogoogle: Aiogoogle, spreadsheet_id: str, range_name: str) -> list:
     """Читает значения из диапазона."""
-    async with await get_aiogoogle() as aiogoogle:
-        sheets_v4 = await aiogoogle.discover("sheets", "v4")
-        result = await aiogoogle.as_service_account(
-            sheets_v4.spreadsheets.values.get(
-                spreadsheetId=spreadsheet_id,
-                range=range_name,
-            )
+    sheets_v4 = await aiogoogle.discover("sheets", "v4")
+    result = await aiogoogle.as_user(
+        sheets_v4.spreadsheets.values.get(
+            spreadsheetId=spreadsheet_id,
+            range=range_name,
         )
-        return result.get("values", [])
+    )
+    return result.get("values", [])
 
-async def batch_update(spreadsheet_id: str, requests: list) -> None:
+async def batch_update(aiogoogle: Aiogoogle, spreadsheet_id: str, requests: list) -> None:
     """Выполняет пакетное обновление (формулы, форматирование)."""
-    async with await get_aiogoogle() as aiogoogle:
-        sheets_v4 = await aiogoogle.discover("sheets", "v4")
-        await aiogoogle.as_service_account(
-            sheets_v4.spreadsheets.batchUpdate(
-                spreadsheetId=spreadsheet_id,
-                json={"requests": requests},
-            )
+    sheets_v4 = await aiogoogle.discover("sheets", "v4")
+    await aiogoogle.as_user(
+        sheets_v4.spreadsheets.batchUpdate(
+            spreadsheetId=spreadsheet_id,
+            json={"requests": requests},
         )
+    )
 ```
 
 **Работа с Google Drive API v3 (примеры):**
 
 ```python
-# src/services/storage/drive.py
+# foreman_expense_bot/services/storage/drive.py
 import tempfile
-from src.services.google_client import get_aiogoogle, sa_creds
 
-async def create_folder(name: str, parent_id: str | None = None) -> str:
+async def create_folder(aiogoogle: Aiogoogle, name: str, parent_id: str | None = None) -> str:
     """Создаёт папку в Google Drive, возвращает folder ID."""
-    async with await get_aiogoogle() as aiogoogle:
-        drive_v3 = await aiogoogle.discover("drive", "v3")
-        metadata = {
-            "name": name,
-            "mimeType": "application/vnd.google-apps.folder",
-        }
-        if parent_id:
-            metadata["parents"] = [parent_id]
-        folder = await aiogoogle.as_service_account(
-            drive_v3.files.create(json=metadata, fields="id")
-        )
-        return folder["id"]
+    drive_v3 = await aiogoogle.discover("drive", "v3")
+    metadata = {
+        "name": name,
+        "mimeType": "application/vnd.google-apps.folder",
+    }
+    if parent_id:
+        metadata["parents"] = [parent_id]
+    folder = await aiogoogle.as_user(
+        drive_v3.files.create(json=metadata, fields="id")
+    )
+    return folder["id"]
 
 async def upload_file(
+    aiogoogle: Aiogoogle,
     file_bytes: bytes,
     filename: str,
     mime_type: str,
     folder_id: str,
 ) -> dict:
     """Загружает файл в Google Drive, возвращает {id, webViewLink}."""
-    # aiogoogle принимает путь к файлу через upload_file=
     with tempfile.NamedTemporaryFile(delete=False, suffix=filename) as tmp:
         tmp.write(file_bytes)
         tmp_path = tmp.name
 
-    async with await get_aiogoogle() as aiogoogle:
-        drive_v3 = await aiogoogle.discover("drive", "v3")
-        result = await aiogoogle.as_service_account(
-            drive_v3.files.create(
-                upload_file=tmp_path,
-                fields="id,webViewLink",
-                json={
-                    "name": filename,
-                    "parents": [folder_id],
-                },
-            )
+    drive_v3 = await aiogoogle.discover("drive", "v3")
+    return await aiogoogle.as_user(
+        drive_v3.files.create(
+            upload_file=tmp_path,
+            fields="id,webViewLink",
+            json={
+                "name": filename,
+                "parents": [folder_id],
+            },
         )
-        return result
+    )
 
-async def share_file(file_id: str, email: str, role: str = "reader") -> None:
+async def share_file(aiogoogle: Aiogoogle, file_id: str, email: str, role: str = "reader") -> None:
     """Расшаривает файл/папку пользователю по email."""
-    async with await get_aiogoogle() as aiogoogle:
-        drive_v3 = await aiogoogle.discover("drive", "v3")
-        await aiogoogle.as_service_account(
-            drive_v3.permissions.create(
-                fileId=file_id,
-                json={
-                    "type": "user",
-                    "role": role,
-                    "emailAddress": email,
-                },
-                sendNotificationEmail=False,
-            )
+    drive_v3 = await aiogoogle.discover("drive", "v3")
+    await aiogoogle.as_user(
+        drive_v3.permissions.create(
+            fileId=file_id,
+            json={
+                "type": "user",
+                "role": role,
+                "emailAddress": email,
+            },
+            sendNotificationEmail=False,
         )
+    )
+```
+
+**Одноразовый OAuth2 setup (scripts/google_oauth.py):**
+
+```python
+# Запуск: uv run python scripts/google_oauth.py
+# 1. Открывает браузер → авторизация Google-аккаунта
+# 2. Получает authorization code
+# 3. Обменивает на refresh_token
+# 4. Выводит GOOGLE_REFRESH_TOKEN=... для вставки в .env
 ```
 
 **Technical Considerations:**
 - `aiogoogle.discover()` загружает discovery document один раз; для оптимизации можно кешировать объект API в памяти
 - `upload_file` в aiogoogle принимает путь к файлу на диске (не bytes напрямую), поэтому используется tempfile
 - Для потоковой загрузки доступен параметр `pipe_from` (async iterable), что полезно для больших файлов
-- `as_service_account()` автоматически управляет JWT-токенами и их обновлением
+- `as_user()` автоматически обновляет `access_token` через `refresh_token` + `client_creds` при истечении срока
+- `refresh_token` не меняется (Google OAuth2 для Desktop apps) — достаточно получить один раз
 - Все вызовы полностью асинхронные — не нужен `run_in_executor` как для gspread
+- `Aiogoogle` принимает `user_creds` и `client_creds` через конструктор, DI-провайдер инжектит через dishka
 
 ### 4.6 Хранение чеков в Google Drive
 
@@ -743,7 +788,7 @@ async def share_file(file_id: str, email: str, role: str = "reader") -> None:
 
 **Структура папок в Google Drive:**
 ```
-Учёт расходов (корневая папка сервисного аккаунта)/
+Учёт расходов (корневая папка Google-аккаунта)/
 ├── ул. Ленина, 10/
 │   ├── чеки/
 │   │   ├── 2025-10-16_Лемана_ПРО_85000.jpg
