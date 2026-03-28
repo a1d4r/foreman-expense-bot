@@ -4,36 +4,34 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.redis import RedisStorage
+from dishka.integrations.aiogram import setup_dishka
 from loguru import logger
 
 from foreman_expense_bot.bot.middlewares import AuthMiddleware
 from foreman_expense_bot.config import get_settings
-from foreman_expense_bot.db import async_session_factory
-
-
-def create_bot() -> Bot:
-    settings = get_settings()
-    return Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-
-
-def create_dispatcher() -> Dispatcher:
-    settings = get_settings()
-    storage = RedisStorage.from_url(settings.redis_url)
-    dp = Dispatcher(storage=storage)
-
-    auth = AuthMiddleware(
-        foreman_telegram_ids=set(settings.foreman_telegram_ids),
-        session_factory=async_session_factory,
-    )
-    dp.update.outer_middleware(auth)
-
-    return dp
+from foreman_expense_bot.di import create_container
 
 
 async def main() -> None:
-    bot = create_bot()
-    dp = create_dispatcher()
-    await dp.start_polling(bot)
+    settings = get_settings()
+
+    bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    storage = RedisStorage.from_url(settings.redis_url)
+    dp = Dispatcher(storage=storage)
+
+    container = create_container(settings)
+    setup_dishka(container, router=dp, auto_inject=True)
+
+    auth = AuthMiddleware(foreman_telegram_ids=set(settings.foreman_telegram_ids))
+    dp.update.outer_middleware(auth)
+
+    try:
+        await dp.start_polling(bot)
+    finally:
+        try:
+            await container.close()
+        finally:
+            await bot.session.close()
 
 
 if __name__ == "__main__":

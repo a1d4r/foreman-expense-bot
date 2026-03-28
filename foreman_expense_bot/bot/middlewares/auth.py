@@ -10,14 +10,13 @@ from aiogram import BaseMiddleware
 from aiogram.types import Update
 from loguru import logger
 
-from foreman_expense_bot.repositories.helper_repo import get_active_helper_by_telegram_id
+from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.types import TelegramId
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from aiogram.types import TelegramObject, User
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 class UserRole(StrEnum):
@@ -28,14 +27,8 @@ class UserRole(StrEnum):
 class AuthMiddleware(BaseMiddleware):
     """Block unauthorized users; inject ``user_role`` into handler data."""
 
-    def __init__(
-        self,
-        foreman_telegram_ids: set[TelegramId],
-        session_factory: async_sessionmaker[AsyncSession],
-        cache_ttl: float = 60.0,
-    ) -> None:
+    def __init__(self, foreman_telegram_ids: set[TelegramId], cache_ttl: float = 60.0) -> None:
         self._foreman_ids = foreman_telegram_ids
-        self._session_factory = session_factory
         self._cache_ttl = cache_ttl
         # telegram_id -> (role | None, timestamp)
         self._cache: dict[TelegramId, tuple[UserRole | None, float]] = {}
@@ -51,7 +44,12 @@ class AuthMiddleware(BaseMiddleware):
             return await handler(event, data)
 
         telegram_id = TelegramId(event_from_user.id)
-        role = await self._resolve_role(telegram_id)
+
+        hit, role = self._get_cached(telegram_id)
+        if not hit:
+            helper_repo: HelperRepo = await data["dishka_container"].get(HelperRepo)
+            role = await self._compute_role(telegram_id, helper_repo)
+            self._cache[telegram_id] = (role, time.time())
 
         if role is None:
             logger.info("Blocked unauthorized user {}", telegram_id)
@@ -65,23 +63,13 @@ class AuthMiddleware(BaseMiddleware):
     # Internal helpers
     # ------------------------------------------------------------------
 
-    async def _resolve_role(self, telegram_id: TelegramId) -> UserRole | None:
-        """Return role from cache or compute and cache it."""
-        hit, role = self._get_cached(telegram_id)
-        if hit:
-            return role
-
-        role = await self._compute_role(telegram_id)
-        self._cache[telegram_id] = (role, time.time())
-        return role
-
-    async def _compute_role(self, telegram_id: TelegramId) -> UserRole | None:
+    async def _compute_role(
+        self, telegram_id: TelegramId, helper_repo: HelperRepo
+    ) -> UserRole | None:
         if telegram_id in self._foreman_ids:
             return UserRole.foreman
 
-        async with self._session_factory() as session:
-            helper = await get_active_helper_by_telegram_id(session, telegram_id)
-
+        helper = await helper_repo.get_active_by_telegram_id(telegram_id)
         return UserRole.helper if helper else None
 
     def _get_cached(self, telegram_id: TelegramId) -> tuple[bool, UserRole | None]:

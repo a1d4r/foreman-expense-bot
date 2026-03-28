@@ -841,7 +841,7 @@
         "Шаг 6: make lint — без ошибок"
       ],
       "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-033"],
-      "status": "pending"
+      "status": "done"
     }
   ]
 }

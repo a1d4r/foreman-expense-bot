@@ -151,3 +151,18 @@ Each entry: date, task ID, agent summary, status.
 - `time-machine` добавлен в dev-зависимости
 - `make format && make lint && make test` — all green (42 tests passed, auth.py coverage 93.5%)
 - **Status: done**
+
+### 2026-03-28 — TASK-035: Внедрение dishka DI
+- `dishka` добавлен через `uv add dishka` (v1.9.1, интеграция с aiogram встроена, extra не нужен)
+- `foreman_expense_bot/di/providers.py`: `ConfigProvider` (from_context Settings APP), `DatabaseProvider` (engine APP + dispose, sessionmaker APP, session REQUEST + yield), `RepositoryProvider` (auto-wire ProjectRepo/HelperRepo REQUEST)
+- `foreman_expense_bot/di/container.py`: `create_container(settings)` → `AsyncContainer` с `ValidationSettings(nothing_overridden, implicit_override)` + `AiogramProvider()`
+- Репозитории рефакторены в классы: `ProjectRepo(session)` и `HelperRepo(session)` с `self._session`
+- `db.py` упрощён: только `Base(DeclarativeBase)`, module-level engine/session_factory удалены
+- `bot/main.py`: `create_container()` + `setup_dishka(container, dp, auto_inject=True)`, dishka middleware регистрируется до auth middleware, `container.close()` + `bot.session.close()` в finally
+- `auth.py`: убран `session_factory` из конструктора, `HelperRepo` получается через `data["dishka_container"].get(HelperRepo)` при cache miss
+- `repositories/__init__.py`: экспорт `HelperRepo`, `ProjectRepo` вместо модульных функций
+- `migrations/env.py`: не требовал изменений (уже использует `get_settings()` напрямую)
+- Тесты обновлены: repo-тесты через экземпляры классов, auth-тесты с `mock_container` (AsyncMock с side_effect), корректная очистка сессий
+- pyproject.toml: per-file-ignores для `repositories/*.py` (TC002), `di/providers.py` (PLR6301, TC003)
+- `make format && make lint && make test` — all green (42 tests passed)
+- **Status: done**
