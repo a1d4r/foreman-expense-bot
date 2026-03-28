@@ -5,6 +5,7 @@ requires-python = "~=3.14.0"
 dependencies = [
     "aiogoogle>=5.17.0",
     "aiogram>=3.26.0",
+    "aiohttp>=3.13.3",
     "alembic>=1.18.4",
     "alembic-postgresql-enum>=1.10.0",
     "asyncpg>=0.31.0",
@@ -15,6 +16,7 @@ dependencies = [
     "pydantic-settings>=2.13.1",
     "redis[hiredis]>=7.4.0",
     "sqlalchemy[asyncio]>=2.0.48",
+    "stamina>=25.2.0",
 ]
 
 [dependency-groups]
@@ -151,6 +153,7 @@ allowed-confusables = [
   "PLR6301", # Method could be a function (pytest test methods in classes don't use self)
   "PLC1901", # Empty string comparison (explicit == "" is clearer in tests)
   "TC003", # stdlib imports needed at runtime for typeguard annotation resolution
+  "PLC2701", # Private name imports allowed in tests (testing internal functions)
 ]
 "tests/conftest.py" = [
   "E402", # Module level import not at top of file (load_dotenv must run before imports)
@@ -163,6 +166,9 @@ allowed-confusables = [
   "TC003", # Path must be runtime import for pydantic-settings field type resolution
 ]
 "foreman_expense_bot/services/google_client.py" = []
+"foreman_expense_bot/services/sheets/client.py" = [
+  "TC002", # Aiogoogle must be runtime import for dishka auto-wiring
+]
 "foreman_expense_bot/services/llm/schemas.py" = [
   "TC003", # datetime must be runtime import for Pydantic Field annotation resolution
 ]

@@ -208,3 +208,28 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_config.py`: обновлён для новых полей конфига
 - `make format && make lint && make test` — all green (77 tests passed)
 - **Status: done**
+
+### 2026-03-29 — TASK-013: Sheets client: CRUD-обёртка над aiogoogle (Sheets API v4)
+- `foreman_expense_bot/services/sheets/client.py`: класс `SheetsClient(aiogoogle, sheets_api: GoogleAPI)` — CRUD-обёртка
+- Методы: `create_spreadsheet()`, `append_row()`, `get_values()`, `batch_update()`
+- `append_row` использует `valueInputOption="USER_ENTERED"` для корректной обработки дат
+- `_execute()` — обёрнут `@stamina.retry(on=_is_retryable, attempts=4)` с exponential backoff
+- `_is_retryable()` — retry при HTTP 429/500/502/503/504 + `aiohttp.ClientConnectionError` (таймаут, разрыв соединения, DNS); non-retryable ошибки (400/401/403/404) пробрасываются сразу
+- `stamina`, `aiohttp` добавлены как прямые зависимости
+- `di/providers.py`: `ServiceProvider.get_sheets_client()` — `discover("sheets", "v4")` в провайдере, передаёт `GoogleAPI` в конструктор `SheetsClient`
+- `di/container.py`: зарегистрирован `ServiceProvider`
+- Логирование retry — встроенный `LoggingOnRetryHook` от stamina (stdlib logging, WARNING level). При настройке loguru-интерцептора (TASK-031) потечёт через loguru автоматически
+- `tests/test_services/test_sheets_client.py`: 22 теста с полной типизацией (CRUD happy path, empty values, `_is_retryable` parametrize по всем retryable/non-retryable кодам + res=None + connection error + timeout + non-HTTP error, retry/no-retry/exhausted)
+- `stamina.set_testing(True, attempts=N)` в тестах — retry-логика работает без реальных backoff-задержек
+- pyproject.toml: TC002 per-file-ignore для `services/sheets/client.py`, PLC2701 для тестов
+
+**Ревью и исправления:**
+- `stamina.set_testing()` вместо `set_active()` — retry-тесты без реальных backoff-задержек (0.19с вместо ~10с)
+- Убран кастомный `_log_retry` хук — stamina из коробки логирует через `LoggingOnRetryHook`
+- `_is_retryable` упрощён: `getattr(exc.res, "status_code", 0)` вместо отдельной проверки `res is not None`; инлайн set вместо module-level `frozenset`
+- Добавлен retry на `aiohttp.ClientConnectionError` (таймауты, DNS, разрыв соединения)
+- `discover()` перенесён из `SheetsClient._ensure_api()` в `ServiceProvider.get_sheets_client()` — убрана lazy-инициализация, `GoogleAPI` передаётся через конструктор
+- `sheets_api` типизирован как `GoogleAPI` вместо `Any`
+- Тесты полностью типизированы (фикстуры, параметры, возвращаемые типы)
+- `make format && make lint && make test` — all green (102 tests passed, sheets/client.py 100% coverage)
+- **Status: done**

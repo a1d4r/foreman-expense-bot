@@ -14,6 +14,7 @@ from foreman_expense_bot.config import Settings
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.google_client import create_client_creds, create_user_creds
+from foreman_expense_bot.services.sheets.client import SheetsClient
 
 
 class ConfigProvider(Provider):
@@ -63,3 +64,10 @@ class RepositoryProvider(Provider):
 
     project_repo = provide(ProjectRepo)
     helper_repo = provide(HelperRepo)
+
+
+class ServiceProvider(Provider):
+    @provide(scope=Scope.REQUEST)
+    async def get_sheets_client(self, aiogoogle: Aiogoogle) -> SheetsClient:
+        sheets_api = await aiogoogle.discover("sheets", "v4")
+        return SheetsClient(aiogoogle, sheets_api)

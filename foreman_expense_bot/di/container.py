@@ -7,6 +7,7 @@ from foreman_expense_bot.di.providers import (
     DatabaseProvider,
     GoogleProvider,
     RepositoryProvider,
+    ServiceProvider,
 )
 
 
@@ -16,6 +17,7 @@ def create_container(settings: Settings) -> AsyncContainer:
         DatabaseProvider(),
         GoogleProvider(),
         RepositoryProvider(),
+        ServiceProvider(),
         AiogramProvider(),
         context={Settings: settings},
         validation_settings=ValidationSettings(nothing_overridden=True, implicit_override=True),
