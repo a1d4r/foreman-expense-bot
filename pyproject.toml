@@ -147,6 +147,8 @@ allowed-confusables = [
 "tests/**/*.py" = [
   "S101", # Use of assert detected (assert allowed in tests)
   "PLR2004", # Magic value used in comparison
+  "PLR6301", # Method could be a function (pytest test methods in classes don't use self)
+  "PLC1901", # Empty string comparison (explicit == "" is clearer in tests)
 ]
 "tests/conftest.py" = [
   "E402", # Module level import not at top of file (load_dotenv must run before imports)
@@ -154,6 +156,9 @@ allowed-confusables = [
 ]
 "foreman_expense_bot/models/*.py" = [
   "TC003", # datetime must be runtime import for SQLAlchemy Mapped[] annotation resolution
+]
+"foreman_expense_bot/services/llm/schemas.py" = [
+  "TC003", # datetime must be runtime import for Pydantic Field annotation resolution
 ]
 "foreman_expense_bot/repositories/*.py" = [
   "TC002", # AsyncSession must be runtime import for dishka auto-wiring

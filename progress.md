@@ -166,3 +166,19 @@ Each entry: date, task ID, agent summary, status.
 - pyproject.toml: per-file-ignores для `repositories/*.py` (TC002), `di/providers.py` (PLR6301, TC003)
 - `make format && make lint && make test` — all green (42 tests passed)
 - **Status: done**
+
+### 2026-03-28 — TASK-016: LLM-схемы (Pydantic-модели) и промпты для агентов
+- Создан пакет `foreman_expense_bot/services/llm/` (+ `services/__init__.py`)
+- `schemas.py`: `ExpenseCategory` (type alias для `Literal["Материалы", "Работа", "Доставка", "Прочее"]`), `TextExpenseResult`, `ReceiptItem`, `ReceiptResult` — все с Field descriptions для JSON Schema
+- `type` keyword (Python 3.12+) вместо `TypeAlias` для `ExpenseCategory`
+- `prompts.py`: `TEXT_EXPENSE_INSTRUCTIONS` (правила парсинга сумм: 85т=85000, пробелы, суффиксы; категоризация по ключевым словам), `RECEIPT_INSTRUCTIONS` (правила распознавания чеков/PDF)
+- `tests/test_services/test_llm_schemas.py`: 25 тестов — happy path, nullable fields, parametrize по всем категориям через `get_args()`, invalid category, confidence bounds, date parsing, missing required fields, JSON schema descriptions
+- pyproject.toml: добавлены `PLR6301`, `PLC1901` в per-file-ignores для тестов; `TC003` для `services/llm/schemas.py`
+
+**Ревью и исправления:**
+- `ReceiptResult.date`: `str | None` → `datetime.date | None` — pydantic-ai поддерживает `date` в structured output, LLM возвращает ISO-формат, Pydantic парсит автоматически
+- `RECEIPT_INSTRUCTIONS`: убрано противоречие — промпт говорил "поставь null" для всех полей, но `total` и `confidence` обязательны. Теперь явно указано: `store, date` → null если нечитаемо; `total` → обязательное поле
+- `items: list[ReceiptItem] = []` → `Field(default_factory=list)` — явнее намерение
+- Тесты: `test_all_categories` → `@pytest.mark.parametrize` с `get_args(ExpenseCategory.__value__)` (нужен `.__value__` для Python 3.12+ `type` statement)
+- `make format && make lint && make test` — all green (67 tests passed)
+- **Status: done**
