@@ -184,6 +184,10 @@ allowed-confusables = [
   "INP001", # Implicit namespace package (no __init__.py in versions/)
   "TC003", # Move standard library import into type-checking block (auto-generated)
 ]
+"scripts/*.py" = [
+  "INP001", # Implicit namespace package (no __init__.py in scripts/)
+  "T201", # print() is the primary output mechanism for CLI scripts
+]
 
 [tool.ruff.lint.flake8-tidy-imports]
 # https://docs.astral.sh/ruff/settings/#lintflake8-tidy-imports

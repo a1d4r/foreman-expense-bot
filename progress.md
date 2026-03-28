@@ -252,3 +252,16 @@ Each entry: date, task ID, agent summary, status.
 - Добавлен `_text_format()` — кастомный формат с условным отображением `extra` (bind-переменных)
 - `make format && make lint && make test` — all green (109 tests passed, logging.py 94.6% coverage)
 - **Status: done**
+
+### 2026-03-29 — TASK-037: CLI-скрипт для получения OAuth2 refresh_token
+- `scripts/google_oauth.py`: CLI-скрипт для одноразовой OAuth2 авторизации Google-аккаунта
+- Чистый stdlib — без доп. зависимостей (`argparse`, `http.server`, `webbrowser`, `urllib.request`, `pathlib`)
+- `--client-id`, `--client-secret` (CLI аргументы) → fallback на `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` env → fallback на `.env` файл
+- `--port` для локального redirect-сервера (default: 8080)
+- OAuth2 flow: `access_type=offline` + `prompt=consent` → гарантирует refresh_token
+- Локальный `HTTPServer` ловит redirect с `?code=...`, обмен code → tokens через `urllib.request`
+- Выводит `GOOGLE_REFRESH_TOKEN=...` для копирования в `.env`
+- Подробный docstring с инструкцией (prerequisites: Google Cloud Console, OAuth2 Desktop app)
+- pyproject.toml: per-file-ignores для `scripts/*.py` (INP001, T201)
+- `make lint && make test` — all green (109 tests passed)
+- **Status: done**
