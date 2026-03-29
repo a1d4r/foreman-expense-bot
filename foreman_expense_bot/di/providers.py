@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import (
 from foreman_expense_bot.config import Settings
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.services.google_base import discover_cached
 from foreman_expense_bot.services.google_client import create_client_creds, create_user_creds
 from foreman_expense_bot.services.sheets.client import SheetsClient
+from foreman_expense_bot.services.storage.drive import DriveClient
 
 
 class ConfigProvider(Provider):
@@ -69,5 +71,10 @@ class RepositoryProvider(Provider):
 class ServiceProvider(Provider):
     @provide(scope=Scope.REQUEST)
     async def get_sheets_client(self, aiogoogle: Aiogoogle) -> SheetsClient:
-        sheets_api = await aiogoogle.discover("sheets", "v4")
+        sheets_api = await discover_cached(aiogoogle, "sheets", "v4")
         return SheetsClient(aiogoogle, sheets_api)
+
+    @provide(scope=Scope.REQUEST)
+    async def get_drive_client(self, aiogoogle: Aiogoogle) -> DriveClient:
+        drive_api = await discover_cached(aiogoogle, "drive", "v3")
+        return DriveClient(aiogoogle, drive_api)

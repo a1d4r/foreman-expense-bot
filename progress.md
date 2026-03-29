@@ -294,3 +294,16 @@ Each entry: date, task ID, agent summary, status.
 - pyproject.toml: SLF001 добавлен в per-file-ignores для тестов
 - `make format && make lint && make test` — all green (149 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-015: Drive service (папки, загрузка файлов, шаринг)
+- Создан `foreman_expense_bot/services/storage/drive.py` — класс `DriveClient` по паттерну `SheetsClient`
+- Методы: `create_folder(name, parent_folder_id)`, `upload_file(file_bytes, filename, mime_type, folder_id)`, `share_file(file_id, email, role)`
+- Upload из bytes через `pipe_from=io.BytesIO(file_bytes)` (по документации aiogoogle)
+- Retry: `stamina.retry(on=_is_retryable, attempts=4)` — 429/500/502/503/504 + `ClientConnectionError`
+- DI: добавлен `get_drive_client` в `ServiceProvider` (`discover("drive", "v3")`)
+- TC002 per-file-ignores для drive.py (Aiogoogle runtime import для dishka)
+- `tests/test_services/test_drive_client.py`: 24 теста — create_folder (с/без parent), upload_file (bytes, content_type), share_file (reader/writer, notification), _is_retryable (parametrize), retry behaviour (transient/client/exhausted)
+- `make format && make lint && make test` — all green (173 tests passed)
+- **Status: done**

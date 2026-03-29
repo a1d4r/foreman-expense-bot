@@ -8,10 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import stamina
 
-from aiogoogle.excs import HTTPError
-from aiohttp import ClientConnectionError, ServerTimeoutError
-
-from foreman_expense_bot.services.sheets.client import SheetsClient, _is_retryable
+from foreman_expense_bot.services.sheets.client import SheetsClient
 
 
 @pytest.fixture(autouse=True)
@@ -144,83 +141,3 @@ async def test_batch_update(
     call_kwargs = mock_api.spreadsheets.batchUpdate.call_args.kwargs
     assert call_kwargs["spreadsheetId"] == "sid"
     assert call_kwargs["json"]["requests"] == requests
-
-
-# --- _is_retryable predicate ---
-
-
-def _make_http_error(status_code: int) -> HTTPError:
-    res = MagicMock()
-    res.status_code = status_code
-    return HTTPError(f"HTTP {status_code}", res=res)
-
-
-@pytest.mark.parametrize("status_code", [429, 500, 502, 503, 504])
-def test_is_retryable_true(status_code: int) -> None:
-    assert _is_retryable(_make_http_error(status_code)) is True
-
-
-@pytest.mark.parametrize("status_code", [400, 401, 403, 404, 409, 422])
-def test_is_retryable_false(status_code: int) -> None:
-    assert _is_retryable(_make_http_error(status_code)) is False
-
-
-def test_is_retryable_no_response() -> None:
-    """HTTPError without response object should not be retried."""
-    exc = HTTPError("Connection lost", res=None)
-    assert _is_retryable(exc) is False
-
-
-def test_is_retryable_connection_error() -> None:
-    """Connection errors should always be retried."""
-    assert _is_retryable(ClientConnectionError("Connection refused")) is True
-
-
-def test_is_retryable_timeout() -> None:
-    """Timeouts (subclass of ClientConnectionError) should be retried."""
-    assert _is_retryable(ServerTimeoutError("read timeout")) is True
-
-
-def test_is_retryable_non_http_error() -> None:
-    assert _is_retryable(ValueError("not an HTTP error")) is False
-
-
-# --- retry behaviour ---
-
-
-async def test_retry_succeeds_after_transient_error(
-    aiogoogle: AsyncMock, mock_api: MagicMock
-) -> None:
-    """Should retry on retryable status and succeed on next attempt."""
-    with stamina.set_testing(True, attempts=4):
-        aiogoogle.as_user = AsyncMock(side_effect=[_make_http_error(429), {"spreadsheetId": "ok"}])
-        client = SheetsClient(aiogoogle, mock_api)
-
-        result = await client.create_spreadsheet("Retry test")
-
-    assert result["spreadsheetId"] == "ok"
-    assert aiogoogle.as_user.call_count == 2
-
-
-async def test_no_retry_on_client_error(aiogoogle: AsyncMock, mock_api: MagicMock) -> None:
-    """Should NOT retry on 400 — raise immediately."""
-    with stamina.set_testing(True, attempts=4):
-        aiogoogle.as_user = AsyncMock(side_effect=_make_http_error(400))
-        client = SheetsClient(aiogoogle, mock_api)
-
-        with pytest.raises(HTTPError):
-            await client.create_spreadsheet("Bad request")
-
-    assert aiogoogle.as_user.call_count == 1
-
-
-async def test_retry_exhausted(aiogoogle: AsyncMock, mock_api: MagicMock) -> None:
-    """Should raise after all retry attempts are exhausted."""
-    with stamina.set_testing(True, attempts=4):
-        aiogoogle.as_user = AsyncMock(side_effect=_make_http_error(500))
-        client = SheetsClient(aiogoogle, mock_api)
-
-        with pytest.raises(HTTPError):
-            await client.create_spreadsheet("Server error")
-
-    assert aiogoogle.as_user.call_count == 4  # 1 initial + 3 retries

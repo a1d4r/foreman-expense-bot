@@ -2,31 +2,11 @@
 
 from typing import Any
 
-import stamina
-
-from aiogoogle.client import Aiogoogle
-from aiogoogle.excs import HTTPError
-from aiogoogle.resource import GoogleAPI
-from aiohttp import ClientConnectionError
+from foreman_expense_bot.services.google_base import BaseGoogleClient
 
 
-def _is_retryable(exc: Exception) -> bool:
-    return isinstance(exc, ClientConnectionError) or (
-        isinstance(exc, HTTPError)
-        and getattr(exc.res, "status_code", 0) in {429, 500, 502, 503, 504}
-    )
-
-
-class SheetsClient:
+class SheetsClient(BaseGoogleClient):
     """Thin async wrapper around Google Sheets API v4 via aiogoogle."""
-
-    def __init__(self, aiogoogle: Aiogoogle, sheets_api: GoogleAPI) -> None:
-        self._aiogoogle = aiogoogle
-        self._api = sheets_api
-
-    @stamina.retry(on=_is_retryable, attempts=4, wait_initial=1.0, wait_max=30.0)
-    async def _execute(self, request: Any) -> Any:
-        return await self._aiogoogle.as_user(request)  # type: ignore[no-untyped-call]
 
     async def create_spreadsheet(
         self, title: str, sheet_titles: list[str] | None = None

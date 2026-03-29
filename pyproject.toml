@@ -167,8 +167,9 @@ allowed-confusables = [
   "TC003", # Path must be runtime import for pydantic-settings field type resolution
 ]
 "foreman_expense_bot/services/google_client.py" = []
-"foreman_expense_bot/services/sheets/client.py" = [
-  "TC002", # Aiogoogle must be runtime import for dishka auto-wiring
+"foreman_expense_bot/services/google_base.py" = [
+  "TC002", # Aiogoogle must be runtime import for discover_cached and BaseGoogleClient
+  "B903", # BaseGoogleClient is intentionally a base class, not a dataclass
 ]
 "foreman_expense_bot/services/llm/schemas.py" = [
   "TC003", # datetime must be runtime import for Pydantic Field annotation resolution
