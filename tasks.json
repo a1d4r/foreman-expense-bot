@@ -111,7 +111,7 @@
       "priority": "critical",
       "description": "Docker-compose: PostgreSQL + Redis для локальной разработки",
       "acceptance_criteria": [
-        "docker-compose.yml содержит сервисы: db (postgres:16-alpine), redis (redis:7-alpine) с профилем 'infra', и bot (без профиля или с профилем 'app')",
+        "docker-compose.yml содержит сервисы: db (postgres:18-alpine), redis (redis:7-alpine) с профилем 'infra', и bot (без профиля или с профилем 'app')",
         "PostgreSQL: порт 5432, volume для данных, переменные POSTGRES_DB/USER/PASSWORD",
         "Redis: порт 6379, без пароля для локалки",
         "Команда 'docker compose --profile infra up -d' поднимает только PostgreSQL + Redis (без бота)",

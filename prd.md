@@ -364,7 +364,7 @@ Telegram-бот, который позволяет прорабу фиксиро
 | Язык | Python 3.11+ | Выбор пользователя, богатая экосистема для ML/AI |
 | Telegram-бот | aiogram 3.x | Асинхронный, FSM из коробки, активное сообщество |
 | DI-фреймворк | **dishka** | Async-native DI с иерархическими скоупами (APP/REQUEST), auto-wiring, интеграция с aiogram |
-| База данных | PostgreSQL 16 | Надёжность, JSON-поддержка, полнотекстовый поиск |
+| База данных | PostgreSQL 18 | Надёжность, JSON-поддержка, полнотекстовый поиск |
 | ORM | SQLAlchemy 2.0 + alembic | Async-поддержка, миграции |
 | Google Sheets + Drive | **aiogoogle** + Google OAuth2 (отдельный аккаунт) | Единый async-клиент для Sheets API v4 и Drive API v3. Нативный asyncio, не блокирует event loop aiogram. Отдельный Google-аккаунт через OAuth2 (refresh_token) |
 | LLM (все задачи) | **pydantic-ai** — единый фреймворк | См. раздел 4.4 — model-agnostic, типобезопасный, structured output из коробки |
@@ -840,7 +840,7 @@ services:
     restart: unless-stopped
 
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_DB: foreman_bot
       POSTGRES_USER: bot
@@ -1265,31 +1265,17 @@ async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> No
 ## 11. Конфигурация и переменные окружения
 
 ```env
-# Telegram
-TELEGRAM_BOT_TOKEN=your_bot_token
-
-# PostgreSQL
-DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/foreman_bot
-
-# Google (Service Account — используется aiogoogle для Sheets API v4 и Drive API v3)
-# Путь к JSON-файлу сервисного аккаунта ИЛИ содержимое JSON как строка
-GOOGLE_SERVICE_ACCOUNT_JSON=path/to/service-account.json
-
-# LLM — Vision (распознавание чеков, фото, PDF)
-# Формат pydantic-ai: провайдер:модель
-LLM_VISION_MODEL=anthropic:claude-sonnet-4-20250514
-
-# LLM — Text (парсинг текстовых расходов)
-LLM_TEXT_MODEL=google:gemini-2.0-flash
-
-# API Keys (указывать только для используемых провайдеров)
-ANTHROPIC_API_KEY=your_api_key
-OPENAI_API_KEY=your_api_key           # нужен только если используется openai:... модель
-GOOGLE_AI_API_KEY=your_api_key        # нужен только если используется google:... модель
-
-# Опционально
-LOG_LEVEL=INFO
-REDIS_URL=redis://localhost:6379/0  # Для FSM state storage (опционально)
+BOT_TOKEN=                                            # Telegram Bot API token
+DATABASE_URL=postgresql+asyncpg://bot:password@localhost:5432/foreman_bot
+REDIS_URL=redis://localhost:6379/0                    # FSM storage + active_project_id
+GOOGLE_CLIENT_ID=...                                  # OAuth2 Desktop app client ID
+GOOGLE_CLIENT_SECRET=...                              # OAuth2 client secret
+GOOGLE_REFRESH_TOKEN=...                              # Получается через scripts/google_oauth.py
+LLM_VISION_MODEL=anthropic:claude-sonnet-4-20250514   # для фото/PDF чеков
+LLM_TEXT_MODEL=google:gemini-2.0-flash                # для текстовых расходов
+FOREMAN_TELEGRAM_IDS=[123456789]                      # JSON-массив: прораб + отладка
+LOG_LEVEL=INFO                                        # TRACE|DEBUG|INFO|SUCCESS|WARNING|ERROR|CRITICAL
+LOG_FORMAT=text                                       # text|json
 ```
 
 ---
@@ -1426,39 +1412,36 @@ tests/
 Вместо ручного чтения `.env` через `python-dotenv` используется **pydantic-settings** — валидация, типизация и документирование настроек:
 
 ```python
-# src/config.py
-from pydantic_settings import BaseSettings
+# foreman_expense_bot/config.py
+from typing import Literal
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    # Telegram
-    telegram_bot_token: str
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    # Database
+    bot_token: str
     database_url: str
+    redis_url: str = "redis://localhost:6379/0"
 
-    # Google (aiogoogle — содержимое JSON сервисного аккаунта)
-    google_service_account_json: str
+    # Google OAuth2 (aiogoogle — отдельный Google-аккаунт)
+    google_client_id: str
+    google_client_secret: str
+    google_refresh_token: str
 
     # LLM — формат pydantic-ai: "провайдер:модель"
     llm_vision_model: str = "anthropic:claude-sonnet-4-20250514"
     llm_text_model: str = "google:gemini-2.0-flash"
 
     # Access control — прораб + отладка (полный доступ)
-    # Помощники добавляются через /helpers, им не нужно быть в этом списке
     foreman_telegram_ids: list[int]
 
-    # API Keys (указывать только для используемых провайдеров)
-    anthropic_api_key: str = ""
-    openai_api_key: str = ""
-    google_ai_api_key: str = ""
+    log_level: Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_format: Literal["text", "json"] = "text"
 
-    # Optional
-    log_level: str = "INFO"
-    redis_url: str | None = None
-
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
-
-settings = Settings()
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
 ```
 
 ---
