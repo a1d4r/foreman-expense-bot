@@ -12,7 +12,9 @@ type ExpenseCategory = Literal["Материалы", "Работа", "Доста
 class TextExpenseResult(BaseModel):
     """Result of parsing a text expense message."""
 
-    description: str = Field(description="Краткое описание: магазин + товар/услуга")
+    description: str = Field(
+        description="Краткое описание товара/услуги, магазин — только если указан в сообщении"
+    )
     amount: float | None = Field(description="Сумма в рублях, None если не распознана")
     category: ExpenseCategory
     notes: str = Field(default="", description="Дополнительные детали")
