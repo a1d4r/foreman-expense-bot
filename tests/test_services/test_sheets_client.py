@@ -27,6 +27,7 @@ def mock_api() -> MagicMock:
     api = MagicMock()
     api.spreadsheets.create = MagicMock(return_value="create_req")
     api.spreadsheets.values.append = MagicMock(return_value="append_req")
+    api.spreadsheets.values.update = MagicMock(return_value="update_req")
     api.spreadsheets.values.get = MagicMock(return_value="get_req")
     api.spreadsheets.batchUpdate = MagicMock(return_value="batch_req")
     return api
@@ -89,6 +90,24 @@ async def test_append_row(client: SheetsClient, aiogoogle: AsyncMock, mock_api: 
     assert call_kwargs["range"] == "Расходы!A1"
     assert call_kwargs["valueInputOption"] == "USER_ENTERED"
     assert call_kwargs["json"]["values"] == [["01.01.2026", "Материалы", 5000]]
+
+
+# --- update_values ---
+
+
+async def test_update_values(
+    client: SheetsClient, aiogoogle: AsyncMock, mock_api: MagicMock
+) -> None:
+    aiogoogle.as_user.return_value = {"updatedCells": 3}
+
+    result = await client.update_values("sid", "Sheet1!A1:C1", [["a", "b", "c"]])
+
+    assert result["updatedCells"] == 3
+    call_kwargs = mock_api.spreadsheets.values.update.call_args.kwargs
+    assert call_kwargs["spreadsheetId"] == "sid"
+    assert call_kwargs["range"] == "Sheet1!A1:C1"
+    assert call_kwargs["valueInputOption"] == "USER_ENTERED"
+    assert call_kwargs["json"]["values"] == [["a", "b", "c"]]
 
 
 # --- get_values ---

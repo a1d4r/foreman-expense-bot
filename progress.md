@@ -265,3 +265,16 @@ Each entry: date, task ID, agent summary, status.
 - pyproject.toml: per-file-ignores для `scripts/*.py` (INP001, T201)
 - `make lint && make test` — all green (109 tests passed)
 - **Status: done**
+
+### 2026-03-29 — TASK-014: Sheets templates: создание таблицы с 3 листами, заголовками и формулами
+- `foreman_expense_bot/services/sheets/project_spreadsheet.py`: `create_project_spreadsheet(client, title) → SpreadsheetInfo`
+- `SpreadsheetInfo` dataclass (frozen, slots): `spreadsheet_id`, `spreadsheet_url`
+- 3 листа: Расходы (7 колонок), Переводы (6 колонок), Сводка (формулы)
+- Сводка: `SUM('Переводы'!B:B)`, `SUM('Расходы'!D:D)`, `B3-B4` (остаток), `SUMIF` по 4 категориям, `%` по категориям
+- Форматирование через `batch_update`: bold заголовки, date format `dd.mm.yyyy` на колонке A (Расходы + Переводы), frozen header rows
+- `SheetsClient.update_values()` — новый метод для записи в конкретный диапазон
+- Формула остатка в Переводы (колонка E) — per-row, добавляется при записи перевода, не в шаблоне
+- `tests/test_services/test_sheets_project_spreadsheet.py`: 22 теста (создание, заголовки, формулы, форматирование, категории parametrize, error propagation)
+- `tests/test_services/test_sheets_client.py`: +1 тест для `update_values`
+- `make format && make lint && make test` — all green (131 tests passed)
+- **Status: done**

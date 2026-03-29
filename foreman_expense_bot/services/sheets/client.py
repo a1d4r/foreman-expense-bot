@@ -53,6 +53,19 @@ class SheetsClient:
         result: dict[str, Any] = await self._execute(request)
         return result
 
+    async def update_values(
+        self, spreadsheet_id: str, range_: str, values: list[list[Any]]
+    ) -> dict[str, Any]:
+        """Write *values* to a specific *range_* (A1 notation)."""
+        request = self._api.spreadsheets.values.update(
+            spreadsheetId=spreadsheet_id,
+            range=range_,
+            valueInputOption="USER_ENTERED",
+            json={"range": range_, "values": values},
+        )
+        result: dict[str, Any] = await self._execute(request)
+        return result
+
     async def get_values(self, spreadsheet_id: str, range_: str) -> list[list[Any]]:
         """Read values from *range_* (A1 notation). Returns empty list for empty range."""
         request = self._api.spreadsheets.values.get(spreadsheetId=spreadsheet_id, range=range_)
