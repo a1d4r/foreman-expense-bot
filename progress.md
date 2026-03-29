@@ -342,3 +342,12 @@ Each entry: date, task ID, agent summary, status.
 - pyproject.toml: per-file-ignores для `handlers/*.py` (TC001/TC002), `tests/**/conftest.py` (ARG001), TC002 добавлен в `tests/**/*.py`
 - `make format && make lint && make test` — all green (188 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-011: FSM-состояния для создания объекта, перевода и подтверждения расхода
+- `foreman_expense_bot/bot/states/project.py`: `CreateProjectStates(StatesGroup)` — `waiting_address`, `waiting_client_name`, `waiting_client_email`
+- `foreman_expense_bot/bot/states/transfer.py`: `TransferStates(StatesGroup)` — `waiting_amount`, `waiting_payment_method`, `waiting_purpose`
+- `foreman_expense_bot/bot/states/expense.py`: `ExpenseStates(StatesGroup)` — `waiting_confirmation`
+- `make format && make lint` — all green
+- **Status: done**
