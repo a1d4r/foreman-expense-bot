@@ -470,6 +470,9 @@ LLM_TEXT_MODEL=google:gemini-2.0-flash
 # Прораб + отладочные пользователи (полный доступ)
 # Помощники добавляются через /helpers, им не нужно быть в этом списке
 FOREMAN_TELEGRAM_IDS=[123456789,987654321]
+
+# ID корневой папки Google Drive (создаётся вручную, доступ прорабу — вручную)
+GOOGLE_DRIVE_ROOT_FOLDER_ID=1aBcDeFgHiJkLmNoPqRsTuVwXyZ
 ```
 
 **Архитектура — определение агентов:**
@@ -788,16 +791,23 @@ async def share_file(aiogoogle: Aiogoogle, file_id: str, email: str, role: str =
 
 **Структура папок в Google Drive:**
 ```
-Учёт расходов (корневая папка Google-аккаунта)/
-├── ул. Ленина, 10/
-│   ├── чеки/
-│   │   ├── 2025-10-16_Лемана_ПРО_85000.jpg
-│   │   ├── 2025-10-17_Демонтаж_45000.pdf
-│   │   └── ...
+Учёт расходов/                                    ← корневая папка (GOOGLE_DRIVE_ROOT_FOLDER_ID в .env, создаётся вручную)
+├── ул. Ленина, 10/                    ← папка проекта (drive_folder_id)
+│   ├── Расходы - ул. Ленина, 10.gsheet  ← таблица проекта
+│   └── Чеки/                                     ← папка для чеков (receipts_folder_id)
+│       ├── 2025-10-16_Лемана_ПРО_85000.jpg
+│       ├── 2025-10-17_Демонтаж_45000.pdf
+│       └── ...
 ├── Ленина 15, офис 3/
-│   ├── чеки/
-│   │   └── ...
+│   ├── Расходы - Ленина 15, офис 3.gsheet
+│   └── Чеки/
+│       └── ...
 ```
+
+**Доступ к Google Drive:**
+- Корневая папка — доступ прорабу выдаётся вручную
+- Папка проекта — read-only заказчику (без уведомления), если указан email
+- Таблица проекта — read-only заказчику (с уведомлением), если указан email
 
 **Формат имени файла:** `ГГГГ-ММ-ДД_Описание_Сумма.расширение`
 
@@ -966,7 +976,8 @@ async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> No
 | client_email | VARCHAR(255) | nullable | Email заказчика |
 | spreadsheet_id | VARCHAR(255) | NOT NULL, UNIQUE | ID Google Таблицы |
 | spreadsheet_url | TEXT | NOT NULL | Полная ссылка |
-| drive_folder_id | VARCHAR(255) | NOT NULL | ID папки в Google Drive для чеков |
+| drive_folder_id | VARCHAR(255) | NOT NULL | ID папки проекта в Google Drive |
+| receipts_folder_id | VARCHAR(255) | NOT NULL | ID папки «Чеки» внутри папки проекта |
 | status | VARCHAR(20) | DEFAULT 'active' | active / archived |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
 
@@ -1271,6 +1282,7 @@ REDIS_URL=redis://localhost:6379/0                    # FSM storage + active_pro
 GOOGLE_CLIENT_ID=...                                  # OAuth2 Desktop app client ID
 GOOGLE_CLIENT_SECRET=...                              # OAuth2 client secret
 GOOGLE_REFRESH_TOKEN=...                              # Получается через scripts/google_oauth.py
+GOOGLE_DRIVE_ROOT_FOLDER_ID=...                       # ID корневой папки «Учёт расходов» (создаётся вручную)
 LLM_VISION_MODEL=anthropic:claude-sonnet-4-20250514   # для фото/PDF чеков
 LLM_TEXT_MODEL=google:gemini-2.0-flash                # для текстовых расходов
 FOREMAN_TELEGRAM_IDS=[123456789]                      # JSON-массив: прораб + отладка

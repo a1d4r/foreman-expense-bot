@@ -909,6 +909,38 @@
       ],
       "dependencies": ["TASK-017", "TASK-003"],
       "status": "pending"
+    },
+    {
+      "id": "TASK-039",
+      "category": "functional",
+      "priority": "critical",
+      "description": "Реструктуризация Google Drive: корневая папка + папка проекта + таблица + Чеки",
+      "acceptance_criteria": [
+        "config.py: Settings содержит google_drive_root_folder_id: str",
+        ".env.example и .env.test обновлены с GOOGLE_DRIVE_ROOT_FOLDER_ID",
+        "models/project.py: добавлено поле receipts_folder_id: Mapped[str | None]",
+        "Alembic миграция: добавлена колонка receipts_folder_id в projects",
+        "repositories/project_repo.py: create() принимает receipts_folder_id",
+        "services/storage/drive.py: добавлен метод move_file(file_id, folder_id) — перемещение файла в папку",
+        "services/project_service.py: create_project() реструктурирован:",
+        "  1. Создать папку проекта (parent=root_folder_id)",
+        "  2. Создать Google Таблицу",
+        "  3. Переместить таблицу в папку проекта (Sheets API не поддерживает parents)",
+        "  4. Создать папку «Чеки» (parent=project_folder_id)",
+        "  5. Если client_email: share папку проекта (reader, без notify) + share таблицу (reader, с notify)",
+        "  6. Сохранить в БД: drive_folder_id (папка проекта) + receipts_folder_id (папка Чеки)",
+        "ProjectService получает Settings через dishka для root_folder_id",
+        "tests/test_handlers/test_projects.py обновлены для нового флоу",
+        "make lint && make test — всё зелёное"
+      ],
+      "test_steps": [
+        "Шаг 1: docker compose --profile infra up -d",
+        "Шаг 2: uv run alembic upgrade head — миграция проходит",
+        "Шаг 3: uv run pytest tests/test_handlers/test_projects.py -v — все тесты проходят",
+        "Шаг 4: make lint — без ошибок"
+      ],
+      "dependencies": ["TASK-019", "TASK-015"],
+      "status": "pending"
     }
   ]
 }
