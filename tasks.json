@@ -446,7 +446,7 @@
         "Шаг 3: make lint — без ошибок"
       ],
       "dependencies": ["TASK-011", "TASK-014", "TASK-015", "TASK-018", "TASK-033", "TASK-035"],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-020",
@@ -886,6 +886,29 @@
       ],
       "dependencies": ["TASK-036"],
       "status": "done"
+    },
+    {
+      "id": "TASK-038",
+      "category": "infrastructure",
+      "priority": "critical",
+      "description": "Поддержка custom base_url для LLM-провайдеров (OpenRouter, vsellm.ru и другие OpenAI-compatible API)",
+      "acceptance_criteria": [
+        "В Settings добавлены опциональные поля: llm_text_base_url (str | None), llm_text_api_key (str | None), llm_vision_base_url (str | None), llm_vision_api_key (str | None)",
+        "DI-провайдер или фабрика создаёт модель: если base_url задан — OpenAIChatModel(model, base_url=..., api_key=...), иначе — строка 'provider:model' как сейчас",
+        "Агенты получают модель через DI (или при вызове agent.run(model=...)), а не при инстанцировании",
+        "Работает с OpenRouter (openrouter: префикс без base_url), vsellm.ru (openai: + base_url), прямыми провайдерами (anthropic:, google-gla:)",
+        ".env.example обновлён с примерами для OpenRouter и vsellm.ru",
+        "Тесты: фабрика модели возвращает OpenAIChatModel при наличии base_url, строку при отсутствии",
+        "make lint && make test — всё зелёное"
+      ],
+      "test_steps": [
+        "Шаг 1: Тест фабрики модели без base_url — возвращает строку 'provider:model'",
+        "Шаг 2: Тест фабрики модели с base_url — возвращает OpenAIChatModel с правильными параметрами",
+        "Шаг 3: Тест Settings с новыми полями — дефолтные значения None",
+        "Шаг 4: make lint && make test — всё зелёное"
+      ],
+      "dependencies": ["TASK-017", "TASK-003"],
+      "status": "pending"
     }
   ]
 }
