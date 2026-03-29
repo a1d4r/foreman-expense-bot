@@ -25,6 +25,7 @@ class ProjectRepo:
         spreadsheet_id: str | None = None,
         spreadsheet_url: str | None = None,
         drive_folder_id: str | None = None,
+        receipts_folder_id: str | None = None,
     ) -> Project:
         project = Project(
             address=address,
@@ -33,6 +34,7 @@ class ProjectRepo:
             spreadsheet_id=spreadsheet_id,
             spreadsheet_url=spreadsheet_url,
             drive_folder_id=drive_folder_id,
+            receipts_folder_id=receipts_folder_id,
         )
         self._session.add(project)
         await self._session.flush()

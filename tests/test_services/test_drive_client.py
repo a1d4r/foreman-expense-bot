@@ -23,6 +23,7 @@ def mock_api() -> MagicMock:
     """Fake GoogleAPI object (normally returned by discover('drive', 'v3'))."""
     api = MagicMock()
     api.files.create = MagicMock(return_value=MagicMock(name="files_create_req"))
+    api.files.update = MagicMock(return_value=MagicMock(name="files_update_req"))
     api.permissions.create = MagicMock(return_value="permissions_create_req")
     return api
 
@@ -159,6 +160,22 @@ async def test_upload_retry_recreates_bytesio(aiogoogle: AsyncMock, mock_api: Ma
     for call in mock_api.files.create.call_args_list:
         pipe_from = call.kwargs["pipe_from"]
         assert pipe_from.read() == b"retry_payload"
+
+
+# --- move_file ---
+
+
+async def test_move_file(client: DriveClient, aiogoogle: AsyncMock, mock_api: MagicMock) -> None:
+    aiogoogle.as_user.return_value = {"id": "file_abc"}
+
+    await client.move_file("file_abc", "dest_folder_id")
+
+    mock_api.files.update.assert_called_once()
+    call_kwargs = mock_api.files.update.call_args.kwargs
+    assert call_kwargs["fileId"] == "file_abc"
+    assert call_kwargs["addParents"] == "dest_folder_id"
+    assert call_kwargs["removeParents"] == "root"
+    assert call_kwargs["fields"] == "id"
 
 
 # --- share_file ---

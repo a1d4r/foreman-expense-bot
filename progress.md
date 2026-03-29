@@ -390,3 +390,28 @@ Each entry: date, task ID, agent summary, status.
 - `per-file-ignores` для `services/project_service.py` (TC001) — вместо inline `# noqa` комментариев
 - `make format && make lint && make test` — all green (195 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-039: Реструктуризация Google Drive: корневая папка + папка проекта + таблица + Чеки
+- `config.py`: добавлен `google_drive_root_folder_id: str` в Settings
+- `.env.example`, `.env.test`: добавлен `GOOGLE_DRIVE_ROOT_FOLDER_ID`
+- `models/project.py`: добавлено поле `receipts_folder_id: Mapped[str | None]`
+- Alembic: схлопнуты все миграции в одну `initial_models` (с `receipts_folder_id`)
+- `repositories/project_repo.py`: `create()` принимает `receipts_folder_id`
+- `services/storage/drive.py`: добавлен `move_file(file_id, destination_folder_id)` — Drive API v3 update parents
+- `services/project_service.py`: реструктуризация `create_project()`:
+  1. Создать папку проекта (parent=root_folder_id)
+  2. Создать Google Таблицу с названием "Расходы - {address}"
+  3. Переместить таблицу в папку проекта (`move_file`)
+  4. Создать папку «Чеки» (parent=project_folder_id)
+  5. Если client_email: share папку (reader, без notify) + share таблицу (reader, с notify)
+  6. Сохранить в БД: `drive_folder_id` (папка проекта) + `receipts_folder_id` (папка Чеки)
+- `ProjectService.__init__` принимает `Settings` через dishka для `root_folder_id`
+- `tests/test_handlers/conftest.py`: `make_project()` обновлён с `receipts_folder_id`
+- `tests/test_services/test_project_service.py`: 3 unit-теста на ProjectService:
+  - Happy path full flow (folder + spreadsheet + move + receipts + share + DB)
+  - Without email (no sharing)
+  - Drive error → no DB record
+- `make format && make lint && make test` — all green (198 tests passed)
+- **Status: done**

@@ -1,8 +1,8 @@
 """initial_models
 
-Revision ID: e82e079d26f1
+Revision ID: b61848f53981
 Revises:
-Create Date: 2026-03-27 23:44:31.274662
+Create Date: 2026-03-29 21:52:03.985428
 
 """
 
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "e82e079d26f1"
+revision: str = "b61848f53981"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -55,6 +55,7 @@ def upgrade() -> None:
         sa.Column("spreadsheet_id", sa.String(), nullable=True),
         sa.Column("spreadsheet_url", sa.String(), nullable=True),
         sa.Column("drive_folder_id", sa.String(), nullable=True),
+        sa.Column("receipts_folder_id", sa.String(), nullable=True),
         sa.Column(
             "status",
             postgresql.ENUM("active", "archived", name="projectstatus", create_type=False),

@@ -145,13 +145,15 @@ def make_project(
     client_name: str | None = None,
     client_email: str | None = None,
 ) -> Project:
+    sheet_id = f"sheet_{uuid.uuid4().hex[:8]}"
     return Project(
         id=uuid.uuid4(),
         address=address,
         client_name=client_name,
         client_email=client_email,
-        spreadsheet_id=f"sheet_{uuid.uuid4().hex[:8]}",
-        spreadsheet_url=f"https://docs.google.com/spreadsheets/d/sheet_{uuid.uuid4().hex[:8]}",
+        spreadsheet_id=sheet_id,
+        spreadsheet_url=f"https://docs.google.com/spreadsheets/d/{sheet_id}",
         drive_folder_id=f"folder_{uuid.uuid4().hex[:8]}",
+        receipts_folder_id=f"receipts_{uuid.uuid4().hex[:8]}",
         status=ProjectStatus.active,
     )

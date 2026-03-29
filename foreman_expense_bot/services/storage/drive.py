@@ -51,6 +51,18 @@ class DriveClient(BaseGoogleClient):
         result: DriveFileResult = await self._aiogoogle.as_user(request)  # type: ignore[no-untyped-call]
         return result
 
+    async def move_file(
+        self, file_id: str, destination_folder_id: str, *, source_parent_id: str = "root"
+    ) -> None:
+        """Move a file from one folder to another by updating its parents."""
+        request = self._api.files.update(
+            fileId=file_id,
+            addParents=destination_folder_id,
+            removeParents=source_parent_id,
+            fields="id",
+        )
+        await self._execute(request)
+
     async def share_file(
         self,
         file_id: str,
