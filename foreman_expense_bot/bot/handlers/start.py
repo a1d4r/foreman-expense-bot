@@ -53,6 +53,10 @@ async def _helper_greeting(first_name: str, state: FSMContext, project_repo: Pro
     active_line = await _active_project_line(state, project_repo)
     if active_line:
         lines.extend((active_line, "Отправьте текст или фото чека для записи расхода."))
+    else:
+        projects = await project_repo.list_active()
+        if projects:
+            lines.append("Выберите объект — /objects")
 
     return "\n\n".join(lines)
 

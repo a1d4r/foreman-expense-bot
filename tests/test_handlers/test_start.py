@@ -125,10 +125,13 @@ async def test_foreman_start_shows_main_menu(
 # ------------------------------------------------------------------
 
 
-async def test_helper_start(dp: Dispatcher, bot: AsyncMock, helper_repo: AsyncMock) -> None:
-    """Helper sees helper-specific greeting + main menu."""
+async def test_helper_start_suggests_objects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, helper_repo: AsyncMock
+) -> None:
+    """Helper without active project sees suggestion to choose one."""
     # helper_repo is used by AuthMiddleware to verify the user is an active helper.
     helper_repo.get_active_by_telegram_id.return_value = object()
+    project_repo.list_active.return_value = [_make_project()]
 
     user = make_user(HELPER_ID)
     update = make_message_update("/start", user)
@@ -136,6 +139,7 @@ async def test_helper_start(dp: Dispatcher, bot: AsyncMock, helper_repo: AsyncMo
 
     msg = _get_send_message(bot)
     assert "помощник" in msg.text
+    assert "/objects" in msg.text
     assert isinstance(msg.reply_markup, ReplyKeyboardMarkup)
 
 
