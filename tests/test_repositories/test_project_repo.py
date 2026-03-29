@@ -13,6 +13,27 @@ from foreman_expense_bot.types import ProjectId
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
+_GOOGLE_DEFAULTS = {
+    "spreadsheet_id": "sp-default",
+    "spreadsheet_url": "https://docs.google.com/spreadsheets/d/sp-default",
+    "drive_folder_id": "folder-default",
+    "receipts_folder_id": "receipts-default",
+}
+
+_counter = 0
+
+
+def _unique_google_fields() -> dict[str, str]:
+    """Return unique Google resource fields for each test call."""
+    global _counter  # noqa: PLW0603
+    _counter += 1
+    return {
+        "spreadsheet_id": f"sp-{_counter}",
+        "spreadsheet_url": f"https://docs.google.com/spreadsheets/d/sp-{_counter}",
+        "drive_folder_id": f"folder-{_counter}",
+        "receipts_folder_id": f"receipts-{_counter}",
+    }
+
 
 @pytest.fixture
 def repo(db_session: AsyncSession) -> ProjectRepo:
@@ -20,7 +41,7 @@ def repo(db_session: AsyncSession) -> ProjectRepo:
 
 
 async def test_create_and_list_active(repo: ProjectRepo) -> None:
-    project = await repo.create(address="ул. Ленина, 1")
+    project = await repo.create(address="ул. Ленина, 1", **_unique_google_fields())
     assert project.id is not None
     assert project.address == "ул. Ленина, 1"
     assert project.status == ProjectStatus.active
@@ -38,12 +59,14 @@ async def test_create_with_all_fields(repo: ProjectRepo) -> None:
         spreadsheet_id="sp-abc",
         spreadsheet_url="https://docs.google.com/spreadsheets/d/sp-abc",
         drive_folder_id="folder-xyz",
+        receipts_folder_id="receipts-xyz",
     )
     assert project.client_name == "ООО Стройка"
     assert project.client_email == "info@stroyka.ru"
     assert project.spreadsheet_id == "sp-abc"
     assert project.spreadsheet_url == "https://docs.google.com/spreadsheets/d/sp-abc"
     assert project.drive_folder_id == "folder-xyz"
+    assert project.receipts_folder_id == "receipts-xyz"
 
     found = await repo.get_by_id(project.id)
     assert found is not None
@@ -51,7 +74,7 @@ async def test_create_with_all_fields(repo: ProjectRepo) -> None:
 
 
 async def test_get_by_id(repo: ProjectRepo) -> None:
-    project = await repo.create(address="ул. Мира, 5")
+    project = await repo.create(address="ул. Мира, 5", **_unique_google_fields())
     found = await repo.get_by_id(project.id)
     assert found is not None
     assert found.address == "ул. Мира, 5"
@@ -63,7 +86,7 @@ async def test_get_by_id_not_found(repo: ProjectRepo) -> None:
 
 
 async def test_archive(repo: ProjectRepo) -> None:
-    project = await repo.create(address="пр. Победы, 10")
+    project = await repo.create(address="пр. Победы, 10", **_unique_google_fields())
     archived = await repo.archive(project.id)
 
     assert archived.status == ProjectStatus.archived
@@ -73,8 +96,8 @@ async def test_archive(repo: ProjectRepo) -> None:
 
 
 async def test_get_by_status(repo: ProjectRepo) -> None:
-    p1 = await repo.create(address="ул. Ленина, 1")
-    p2 = await repo.create(address="ул. Мира, 5")
+    p1 = await repo.create(address="ул. Ленина, 1", **_unique_google_fields())
+    p2 = await repo.create(address="ул. Мира, 5", **_unique_google_fields())
     await repo.archive(p1.id)
 
     archived = await repo.get_by_status(ProjectStatus.archived)
@@ -92,10 +115,22 @@ async def test_list_active_empty(repo: ProjectRepo) -> None:
 
 
 async def test_create_duplicate_spreadsheet_id(repo: ProjectRepo) -> None:
-    await repo.create(address="ул. Ленина, 1", spreadsheet_id="sheet-123")
+    await repo.create(
+        address="ул. Ленина, 1",
+        spreadsheet_id="sheet-123",
+        spreadsheet_url="https://example.com",
+        drive_folder_id="folder-1",
+        receipts_folder_id="receipts-1",
+    )
 
     with pytest.raises(IntegrityError):
-        await repo.create(address="ул. Мира, 5", spreadsheet_id="sheet-123")
+        await repo.create(
+            address="ул. Мира, 5",
+            spreadsheet_id="sheet-123",
+            spreadsheet_url="https://example.com/2",
+            drive_folder_id="folder-2",
+            receipts_folder_id="receipts-2",
+        )
 
 
 async def test_archive_not_found(repo: ProjectRepo) -> None:

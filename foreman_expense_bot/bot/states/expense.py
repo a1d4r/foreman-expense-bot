@@ -4,6 +4,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 
 class ExpenseStates(StatesGroup):
-    """States for confirming an unrecognized expense."""
+    """States for the expense recording flow."""
 
+    waiting_amount = State()
     waiting_confirmation = State()

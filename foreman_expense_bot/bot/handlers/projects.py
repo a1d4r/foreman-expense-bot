@@ -8,6 +8,7 @@ from dishka import FromDishka
 from email_validator import EmailNotValidError, validate_email
 from loguru import logger
 
+from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback, get_skip_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
@@ -29,7 +30,7 @@ async def new_project_handler(message: Message, state: FSMContext, user_role: Us
         await message.answer("Эта команда доступна только прорабу.")
         return
 
-    await _clear_fsm_keep_project(state)
+    await clear_fsm_keep_project(state)
     await state.set_state(CreateProjectStates.waiting_address)
     await message.answer("Введите адрес объекта:")
 
@@ -114,15 +115,6 @@ async def client_email_skipped(
 # ------------------------------------------------------------------
 
 
-async def _clear_fsm_keep_project(state: FSMContext) -> None:
-    """Clear FSM state/data but preserve ``active_project_id``."""
-    data = await state.get_data()
-    active_project_id = data.get("active_project_id")
-    await state.clear()
-    if active_project_id is not None:
-        await state.update_data(active_project_id=active_project_id)
-
-
 async def _create_project(
     message: Message, state: FSMContext, project_service: ProjectService
 ) -> None:
@@ -139,14 +131,14 @@ async def _create_project(
         )
     except Exception:  # noqa: BLE001
         logger.exception("Failed to create project")
-        await _clear_fsm_keep_project(state)
+        await clear_fsm_keep_project(state)
         await message.answer(
             "Не удалось создать объект. Попробуйте позже или повторите /new",
             reply_markup=get_main_menu(),
         )
         return
 
-    await _clear_fsm_keep_project(state)
+    await clear_fsm_keep_project(state)
     await state.update_data(active_project_id=str(project.id))
 
     lines = [

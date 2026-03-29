@@ -1,12 +1,14 @@
 import asyncio
+
 from logging.config import fileConfig
 
+import alembic_postgresql_enum  # noqa: F401
+
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine, async_engine_from_config
 
-import alembic_postgresql_enum  # noqa: F401
-from alembic import context
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.db import Base
 from foreman_expense_bot.models import Helper, Project  # noqa: F401

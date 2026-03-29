@@ -22,10 +22,10 @@ class Project(Base):
     address: Mapped[str] = mapped_column(String)
     client_name: Mapped[str | None] = mapped_column(String)
     client_email: Mapped[str | None] = mapped_column(String)
-    spreadsheet_id: Mapped[str | None] = mapped_column(String, unique=True)
-    spreadsheet_url: Mapped[str | None] = mapped_column(String)
-    drive_folder_id: Mapped[str | None] = mapped_column(String)
-    receipts_folder_id: Mapped[str | None] = mapped_column(String)
+    spreadsheet_id: Mapped[str] = mapped_column(String, unique=True)
+    spreadsheet_url: Mapped[str] = mapped_column(String)
+    drive_folder_id: Mapped[str] = mapped_column(String)
+    receipts_folder_id: Mapped[str] = mapped_column(String)
     status: Mapped[ProjectStatus] = mapped_column(
         default=ProjectStatus.active, server_default=ProjectStatus.active.value
     )

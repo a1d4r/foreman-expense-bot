@@ -1,6 +1,7 @@
 """Quick smoke test: check LLM access via configured provider."""
 
 import asyncio
+
 from pathlib import Path
 
 from pydantic_ai.messages import BinaryContent
@@ -25,8 +26,7 @@ async def test_receipt(path: Path, model: object) -> None:
     print(f"--- {path.name} ({len(data)} bytes, {media_type}) ---")
     try:
         result = await receipt_agent.run(
-            [BinaryContent(data=data, media_type=media_type)],
-            model=model,
+            [BinaryContent(data=data, media_type=media_type)], model=model
         )
         out = result.output
         print(f"  store:       {out.store}")
@@ -38,7 +38,7 @@ async def test_receipt(path: Path, model: object) -> None:
         for item in out.items:
             print(f"    - {item.name}: {item.total_price}")
         print(f"  confidence:  {out.confidence}")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"  ERROR: {e}")
     print()
 

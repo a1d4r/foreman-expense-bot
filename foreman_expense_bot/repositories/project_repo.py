@@ -22,10 +22,10 @@ class ProjectRepo:
         address: str,
         client_name: str | None = None,
         client_email: str | None = None,
-        spreadsheet_id: str | None = None,
-        spreadsheet_url: str | None = None,
-        drive_folder_id: str | None = None,
-        receipts_folder_id: str | None = None,
+        spreadsheet_id: str,
+        spreadsheet_url: str,
+        drive_folder_id: str,
+        receipts_folder_id: str,
     ) -> Project:
         project = Project(
             address=address,

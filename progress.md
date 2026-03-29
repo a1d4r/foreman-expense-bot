@@ -462,3 +462,39 @@ Each entry: date, task ID, agent summary, status.
   - Settings: дефолтные значения None
 - `make format && make lint && make test` — all green (217 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-021: Фиксация расхода текстом + expense service
+
+- `services/expense_service.py`: `ExpenseService.record_text_expense()` — оркестрирует: TextExpenseResult → строка в листе «Расходы» через SheetsClient.append_row
+  - Формат строки: дата (dd.mm.yyyy UTC) | категория | описание | сумма | «—» | имя записавшего | примечание
+- `bot/states/expense.py`: добавлен `waiting_amount` в `ExpenseStates`
+- `bot/handlers/expenses.py`: роутер с 5 хендлерами:
+  - `expense_button_handler`: кнопка «🧾 Расход» → подсказка с примером
+  - `handle_expense_text`: catch-all текст (StateFilter(None), не команда, не кнопки меню) → проверка active_project_id → LLM parse → подтверждение/запрос суммы
+  - `handle_amount_input`: состояние waiting_amount → парсинг суммы → подтверждение
+  - `handle_expense_confirm`: callback «Да» → запись в Sheets через ExpenseService
+  - `handle_expense_cancel`: callback «Нет» → отмена, очистка FSM
+- `di/providers.py`: `expense_service = provide(ExpenseService)` в ServiceProvider
+- `bot/handlers/__init__.py`: реэкспорт `expenses_router`
+- `bot/main.py`: `dp.include_router(expenses_router)` — последним (catch-all)
+- `tests/test_services/test_expense_service.py`: 5 тестов (time_machine для дат)
+  - Happy: запись строки с правильным форматом
+  - Corner: без примечания → пустая строка
+  - Corner: дробная сумма → передаётся как есть
+  - Error: ошибка Sheets → пробрасывается вызывающему
+  - Date: формат dd.mm.yyyy
+- `tests/test_handlers/test_expenses.py`: 9 тестов
+  - Happy: «ламинат 85000» → parse → confirm → записано
+  - Happy: «демонтаж стен 45т» → category=Работа
+  - Corner: текст без суммы → запрос суммы → ввод → confirm
+  - Corner: нет активного объекта → /objects
+  - Cancel: отмена → не записано, FSM очищен
+  - Error: LLM API ошибка → пользовательское сообщение
+  - Error: Sheets API ошибка при confirm → сообщение, FSM очищен
+  - Button: кнопка «🧾 Расход» → подсказка
+  - Invalid: невалидная сумма → повторный запрос → валидная → confirm
+- Исправлены preexisting lint ошибки: migrations/env.py (TC002, INP001), scripts/test_llm.py (BLE001)
+- `make format && make lint && make test` — all green (230 tests passed)
+- **Status: done**

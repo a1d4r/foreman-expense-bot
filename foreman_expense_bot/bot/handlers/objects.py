@@ -2,8 +2,6 @@
 
 import uuid
 
-from decimal import Decimal, InvalidOperation
-
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -11,6 +9,7 @@ from aiogram.types import CallbackQuery, Message
 from dishka import FromDishka
 from loguru import logger
 
+from foreman_expense_bot.bot.handlers.utils import format_amount
 from foreman_expense_bot.bot.keyboards.inline import ProjectCallback, get_project_list_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
 from foreman_expense_bot.models.project import Project
@@ -96,28 +95,12 @@ async def _build_project_info(project: Project, sheets_client: SheetsClient) -> 
     return "\n".join(lines)
 
 
-def _format_amount(raw: object) -> str:
-    """Format a raw Sheets cell value as a ruble amount."""
-    if not raw:
-        return "0 ₽"
-    try:
-        value = Decimal(str(raw))
-    except InvalidOperation:
-        return "0 ₽"
-    if value == value.to_integral_value():
-        return f"{int(value)} ₽"
-    return f"{value:.2f} ₽"
-
-
-async def _read_balance(sheets_client: SheetsClient, spreadsheet_id: str | None) -> list[str]:
+async def _read_balance(sheets_client: SheetsClient, spreadsheet_id: str) -> list[str]:
     """Read summary sheet (B3:B5) and return formatted balance lines."""
-    if not spreadsheet_id:
-        return []
-
     try:
         values = await sheets_client.get_values(spreadsheet_id, "Сводка!B3:B5")
     except Exception:  # noqa: BLE001
-        logger.warning("Failed to read balance from Sheets for {}", spreadsheet_id)
+        logger.warning("Failed to read balance from Sheets", spreadsheet_id=spreadsheet_id)
         return ["⚠️ Не удалось загрузить баланс"]
 
     transferred = values[0][0] if len(values) > 0 and len(values[0]) > 0 else None
@@ -125,7 +108,7 @@ async def _read_balance(sheets_client: SheetsClient, spreadsheet_id: str | None)
     balance = values[2][0] if len(values) > 2 and len(values[2]) > 0 else None
 
     return [
-        f"💰 Переведено: {_format_amount(transferred)}",
-        f"🧾 Потрачено: {_format_amount(spent)}",
-        f"📈 Остаток: {_format_amount(balance)}",
+        f"💰 Переведено: {format_amount(transferred)}",
+        f"🧾 Потрачено: {format_amount(spent)}",
+        f"📈 Остаток: {format_amount(balance)}",
     ]

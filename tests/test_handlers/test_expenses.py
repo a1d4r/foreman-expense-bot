@@ -1,0 +1,365 @@
+"""Tests for expense recording handlers."""
+
+import uuid
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+import pytest_asyncio
+
+from aiogram import Dispatcher
+from aiogram.fsm.context import FSMContext
+from aiogram.methods import SendMessage
+from aiogram.types import User
+
+from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
+from foreman_expense_bot.services.llm.schemas import TextExpenseResult
+from tests.test_handlers.conftest import (
+    FOREMAN_ID,
+    make_callback_update,
+    make_message_update,
+    make_project,
+    make_user,
+)
+
+
+def _get_all_send_messages(bot: AsyncMock) -> list[SendMessage]:
+    """Extract all SendMessage calls from bot mock."""
+    return [
+        call.args[0]
+        for call in bot.call_args_list
+        if call.args and isinstance(call.args[0], SendMessage)
+    ]
+
+
+def _get_last_send_message(bot: AsyncMock) -> SendMessage:
+    msgs = _get_all_send_messages(bot)
+    assert msgs, "No SendMessage calls found"
+    return msgs[-1]
+
+
+# ------------------------------------------------------------------
+# Shared fixtures for expense tests
+# ------------------------------------------------------------------
+
+
+@pytest.fixture
+def project(project_repo: AsyncMock):
+    """Create a project and wire project_repo.get_by_id to return it."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.get_by_id.return_value = p
+    return p
+
+
+@pytest.fixture
+def user() -> User:
+    return make_user(FOREMAN_ID)
+
+
+@pytest_asyncio.fixture
+async def fsm_with_project(dp: Dispatcher, bot: AsyncMock, project, user: User) -> FSMContext:
+    """Return FSM context with active_project_id set."""
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.update_data(active_project_id=str(project.id))
+    return state
+
+
+async def _send_expense_text(
+    dp: Dispatcher, bot: AsyncMock, user: User, text: str, parsed: TextExpenseResult
+) -> None:
+    """Send a text message with LLM agent mocked to return *parsed*."""
+    mock_result = AsyncMock()
+    mock_result.output = parsed
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        mock_agent.run = AsyncMock(return_value=mock_result)
+        update = make_message_update(text, user)
+        await dp.feed_update(bot, update)
+
+
+# ------------------------------------------------------------------
+# Happy path: text expense parsed and confirmed
+# ------------------------------------------------------------------
+
+
+async def test_text_expense_happy_path(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """'ламинат 85000' → LLM parse → confirmation → write to Sheets."""
+    parsed = TextExpenseResult(description="Ламинат", amount=85000, category="Материалы", notes="")
+    await _send_expense_text(dp, bot, user, "ламинат 85000", parsed)
+
+    msgs = _get_all_send_messages(bot)
+    assert any("Распознаю расход" in m.text for m in msgs)
+    assert "Ламинат" in msgs[-1].text
+    assert "85000" in msgs[-1].text or "85 000" in msgs[-1].text
+    assert "Материалы" in msgs[-1].text
+    assert msgs[-1].reply_markup is not None
+
+    # Confirm
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_text_expense.assert_awaited_once()
+    kwargs = expense_service.record_text_expense.call_args.kwargs
+    assert kwargs["spreadsheet_id"] == project.spreadsheet_id
+    assert kwargs["result"].description == "Ламинат"
+    assert kwargs["result"].amount == 85000
+    assert kwargs["recorder_name"] == "Test"
+    assert "Расход записан" in _get_last_send_message(bot).text
+
+
+async def test_text_expense_work_category(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """'демонтаж стен 45т' → amount=45000, category=Работа."""
+    parsed = TextExpenseResult(
+        description="Демонтаж стен", amount=45000, category="Работа", notes=""
+    )
+    await _send_expense_text(dp, bot, user, "демонтаж стен 45т", parsed)
+
+    confirm_msg = _get_last_send_message(bot)
+    assert "Демонтаж стен" in confirm_msg.text
+    assert "Работа" in confirm_msg.text
+
+    # Confirm
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    kwargs = expense_service.record_text_expense.call_args.kwargs
+    assert kwargs["result"].amount == 45000
+    assert kwargs["result"].category == "Работа"
+
+
+# ------------------------------------------------------------------
+# Corner: no amount → ask for clarification
+# ------------------------------------------------------------------
+
+
+async def test_text_expense_no_amount(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """Text without amount → bot asks for amount → user provides → confirmed."""
+    parsed = TextExpenseResult(
+        description="Ламинат дубовый", amount=None, category="Материалы", notes=""
+    )
+    await _send_expense_text(dp, bot, user, "ламинат дубовый", parsed)
+
+    assert "сумму" in _get_last_send_message(bot).text.lower()
+
+    # User enters amount
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update("85000", user))
+
+    confirm_msg = _get_last_send_message(bot)
+    assert "85000" in confirm_msg.text or "85 000" in confirm_msg.text
+    assert "Ламинат дубовый" in confirm_msg.text
+    assert confirm_msg.reply_markup is not None
+
+    # Confirm
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_text_expense.assert_awaited_once()
+    assert expense_service.record_text_expense.call_args.kwargs["result"].amount == 85000
+
+
+# ------------------------------------------------------------------
+# Corner: no active project
+# ------------------------------------------------------------------
+
+
+async def test_text_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
+    """Text expense without active project → suggest /objects."""
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        await dp.feed_update(bot, make_message_update("ламинат 85000", user))
+        mock_agent.run.assert_not_called()
+
+    assert "/objects" in _get_last_send_message(bot).text
+
+
+async def test_text_expense_deleted_project(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """active_project_id points to a deleted project → suggest /objects."""
+    project_repo.get_by_id.return_value = None
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.update_data(active_project_id=str(uuid.uuid4()))
+
+    await dp.feed_update(bot, make_message_update("ламинат 85000", user))
+
+    last_msg = _get_last_send_message(bot)
+    assert "не найден" in last_msg.text.lower()
+    assert "/objects" in last_msg.text
+
+
+async def test_text_expense_invalid_uuid_in_state(
+    dp: Dispatcher, bot: AsyncMock, user: User
+) -> None:
+    """active_project_id is not a valid UUID → suggest /objects."""
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.update_data(active_project_id="not-a-uuid")
+
+    await dp.feed_update(bot, make_message_update("ламинат 85000", user))
+
+    last_msg = _get_last_send_message(bot)
+    assert "некорректный" in last_msg.text.lower() or "/objects" in last_msg.text
+
+
+# ------------------------------------------------------------------
+# Cancel expense
+# ------------------------------------------------------------------
+
+
+async def test_text_expense_cancel(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """User cancels after confirmation prompt → no write to Sheets."""
+    parsed = TextExpenseResult(description="Клей", amount=500, category="Материалы", notes="")
+    await _send_expense_text(dp, bot, user, "клей 500", parsed)
+
+    # Cancel
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="no").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_text_expense.assert_not_awaited()
+    assert "отменён" in _get_last_send_message(bot).text.lower()
+
+    # FSM should be cleared but active_project_id preserved
+    fsm_data = await fsm_with_project.get_data()
+    assert fsm_data.get("active_project_id") == str(project.id)
+    assert "expense_description" not in fsm_data
+
+
+# ------------------------------------------------------------------
+# Error: LLM API failure
+# ------------------------------------------------------------------
+
+
+async def test_text_expense_llm_error(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    project_repo: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """LLM API error → user-friendly error message."""
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        mock_agent.run = AsyncMock(side_effect=RuntimeError("LLM API timeout"))
+        await dp.feed_update(bot, make_message_update("ламинат 85000", user))
+
+    last_msg = _get_last_send_message(bot)
+    assert "не удалось" in last_msg.text.lower() or "распознать" in last_msg.text.lower()
+
+
+# ------------------------------------------------------------------
+# Error: Sheets API failure on confirm
+# ------------------------------------------------------------------
+
+
+async def test_text_expense_sheets_error_on_confirm(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """Sheets API error on confirmation → error message, FSM cleared."""
+    parsed = TextExpenseResult(description="Краска", amount=3000, category="Материалы", notes="")
+    await _send_expense_text(dp, bot, user, "краска 3000", parsed)
+
+    # Confirm — but Sheets fails
+    bot.reset_mock()
+    expense_service.record_text_expense.side_effect = RuntimeError("Sheets API error")
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    assert "не удалось" in _get_last_send_message(bot).text.lower()
+
+    # FSM should be cleared but active_project_id preserved
+    fsm_data = await fsm_with_project.get_data()
+    assert fsm_data.get("active_project_id") == str(project.id)
+    assert "expense_description" not in fsm_data
+
+
+# ------------------------------------------------------------------
+# "🧾 Расход" button → hint message
+# ------------------------------------------------------------------
+
+
+async def test_expense_button_hint(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
+    """Pressing the '🧾 Расход' button shows a hint."""
+    await dp.feed_update(bot, make_message_update("🧾 Расход", user))
+
+    last_msg = _get_last_send_message(bot)
+    assert "расход" in last_msg.text.lower()
+    assert "например" in last_msg.text.lower()
+
+
+# ------------------------------------------------------------------
+# Invalid / negative / zero amount input
+# ------------------------------------------------------------------
+
+
+async def test_amount_input_invalid_text(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """Non-numeric amount input → retry prompt."""
+    parsed = TextExpenseResult(description="Ламинат", amount=None, category="Материалы", notes="")
+    await _send_expense_text(dp, bot, user, "ламинат", parsed)
+
+    # Enter invalid text
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update("абв", user))
+
+    last_msg = _get_last_send_message(bot)
+    assert "корректную" in last_msg.text.lower() or "сумму" in last_msg.text.lower()
+
+    # Enter valid amount → should work
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update("85000", user))
+
+    confirm_msg = _get_last_send_message(bot)
+    assert "Ламинат" in confirm_msg.text
+    assert confirm_msg.reply_markup is not None
+
+
+@pytest.mark.parametrize("value", ["-100", "0", "-0.5"])
+async def test_amount_input_negative_or_zero(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext, value: str
+) -> None:
+    """Negative and zero amounts are rejected."""
+    parsed = TextExpenseResult(description="Тест", amount=None, category="Прочее", notes="")
+    await _send_expense_text(dp, bot, user, "тест", parsed)
+
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update(value, user))
+
+    last_msg = _get_last_send_message(bot)
+    assert "корректную" in last_msg.text.lower() or "больше 0" in last_msg.text.lower()
