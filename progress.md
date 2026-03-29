@@ -442,3 +442,23 @@ Each entry: date, task ID, agent summary, status.
   - Error: Sheets API ошибка → graceful degradation
 - `make format && make lint && make test` — all green (210 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-038: Поддержка custom base_url для LLM-провайдеров
+
+- `config.py`: 4 новых опциональных поля — `llm_text_base_url`, `llm_text_api_key`, `llm_vision_base_url`, `llm_vision_api_key` (все `str | None = None`)
+- `services/llm/model_factory.py`: новый модуль
+  - `create_model(model_name, base_url, api_key)` — фабрика: если `base_url` задан → `OpenAIChatModel` с `OpenAIProvider`, иначе → строка для pydantic-ai
+  - `LLMModels` — frozen dataclass-контейнер для text/vision моделей (для DI)
+  - `create_llm_models(settings)` — создаёт обе модели из Settings
+  - `type LLMModel = str | Model` — type alias
+- `di/providers.py`: `LLMProvider` (scope=APP) — создаёт `LLMModels` один раз при старте
+- `di/container.py`: `LLMProvider()` добавлен в контейнер
+- `.env.example`: примеры для OpenRouter (нативный префикс), vsellm.ru (base_url + api_key), прямых провайдеров
+- `tests/test_services/test_model_factory.py`: 9 тестов
+  - `create_model`: без base_url → строка, с base_url → OpenAIChatModel, без api_key → работает, openrouter: prefix → строка
+  - `create_llm_models`: оба строки, text с base_url, vision с base_url, оба с base_url
+  - Settings: дефолтные значения None
+- `make format && make lint && make test` — all green (217 tests passed)
+- **Status: done**

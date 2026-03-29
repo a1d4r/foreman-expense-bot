@@ -6,6 +6,7 @@ from foreman_expense_bot.di.providers import (
     ConfigProvider,
     DatabaseProvider,
     GoogleProvider,
+    LLMProvider,
     RepositoryProvider,
     ServiceProvider,
 )
@@ -16,6 +17,7 @@ def create_container(settings: Settings) -> AsyncContainer:
         ConfigProvider(),
         DatabaseProvider(),
         GoogleProvider(),
+        LLMProvider(),
         RepositoryProvider(),
         ServiceProvider(),
         AiogramProvider(),

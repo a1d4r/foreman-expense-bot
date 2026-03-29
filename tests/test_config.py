@@ -18,12 +18,12 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
     settings = Settings(_env_file=None)
 
-    assert settings.bot_token == "test-token-123"  # noqa: S105
+    assert settings.bot_token.get_secret_value() == "test-token-123"
     assert settings.database_url == "postgresql+asyncpg://bot:pw@localhost:5432/foreman_bot"
     assert settings.redis_url == "redis://localhost:6379/0"
     assert settings.google_client_id == "my-client-id.apps.googleusercontent.com"
-    assert settings.google_client_secret == "my-client-secret"  # noqa: S105
-    assert settings.google_refresh_token == "my-refresh-token"  # noqa: S105
+    assert settings.google_client_secret.get_secret_value() == "my-client-secret"
+    assert settings.google_refresh_token.get_secret_value() == "my-refresh-token"
     assert settings.llm_vision_model == "google:gemini-3-flash"
     assert settings.llm_text_model == "google:gemini-3-flash"
     assert settings.foreman_telegram_ids == [111111111, 222222222]

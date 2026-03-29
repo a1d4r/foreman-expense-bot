@@ -2,6 +2,7 @@ from typing import Literal
 
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from foreman_expense_bot.types import TelegramId
@@ -10,14 +11,18 @@ from foreman_expense_bot.types import TelegramId
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    bot_token: str
+    bot_token: SecretStr
     database_url: str
     redis_url: str = "redis://localhost:6379/0"
     google_client_id: str
-    google_client_secret: str
-    google_refresh_token: str
+    google_client_secret: SecretStr
+    google_refresh_token: SecretStr
     llm_vision_model: str = "google:gemini-3-flash"
+    llm_vision_base_url: str | None = None
+    llm_vision_api_key: SecretStr | None = None
     llm_text_model: str = "google:gemini-3-flash"
+    llm_text_base_url: str | None = None
+    llm_text_api_key: SecretStr | None = None
     google_drive_root_folder_id: str
     foreman_telegram_ids: list[TelegramId]
     log_level: Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"] = (

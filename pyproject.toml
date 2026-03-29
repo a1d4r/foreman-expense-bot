@@ -166,6 +166,7 @@ allowed-confusables = [
   "TC003", # datetime must be runtime import for SQLAlchemy Mapped[] annotation resolution
 ]
 "foreman_expense_bot/config.py" = [
+  "TC002", # SecretStr must be runtime import for pydantic-settings field type resolution
   "TC003", # Path must be runtime import for pydantic-settings field type resolution
 ]
 "foreman_expense_bot/services/google_client.py" = []

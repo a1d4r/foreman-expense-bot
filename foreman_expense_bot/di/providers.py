@@ -15,6 +15,7 @@ from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.google_base import discover_cached
 from foreman_expense_bot.services.google_client import create_client_creds, create_user_creds
+from foreman_expense_bot.services.llm.model_factory import LLMModels, create_llm_models
 from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.services.sheets.client import SheetsClient
 from foreman_expense_bot.services.storage.drive import DriveClient
@@ -60,6 +61,12 @@ class GoogleProvider(Provider):
     ) -> AsyncIterator[Aiogoogle]:
         async with Aiogoogle(user_creds=user_creds, client_creds=client_creds) as aiogoogle:
             yield aiogoogle
+
+
+class LLMProvider(Provider):
+    @provide(scope=Scope.APP)
+    def get_llm_models(self, settings: Settings) -> LLMModels:
+        return create_llm_models(settings)
 
 
 class RepositoryProvider(Provider):

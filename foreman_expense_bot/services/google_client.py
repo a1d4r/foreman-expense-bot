@@ -22,7 +22,7 @@ GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"  # noqa: S105
 
 def create_user_creds(settings: Settings) -> UserCreds:
     return UserCreds(  # type: ignore[no-untyped-call]  # aiogoogle has no type stubs
-        refresh_token=settings.google_refresh_token,
+        refresh_token=settings.google_refresh_token.get_secret_value(),
         scopes=GOOGLE_SCOPES,
         token_uri=GOOGLE_TOKEN_URI,
     )
@@ -31,6 +31,6 @@ def create_user_creds(settings: Settings) -> UserCreds:
 def create_client_creds(settings: Settings) -> ClientCreds:
     return ClientCreds(  # type: ignore[no-untyped-call]  # aiogoogle has no type stubs
         client_id=settings.google_client_id,
-        client_secret=settings.google_client_secret,
+        client_secret=settings.google_client_secret.get_secret_value(),
         scopes=GOOGLE_SCOPES,
     )
