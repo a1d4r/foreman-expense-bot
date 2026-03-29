@@ -117,6 +117,34 @@ def _freeze_row_request(sheet_id: int) -> dict[str, Any]:
     }
 
 
+def _column_widths_request(sheet_id: int, widths: list[int]) -> list[dict[str, Any]]:
+    """updateDimensionProperties requests to set column widths in pixels."""
+    return [
+        {
+            "updateDimensionProperties": {
+                "range": {
+                    "sheetId": sheet_id,
+                    "dimension": "COLUMNS",
+                    "startIndex": i,
+                    "endIndex": i + 1,
+                },
+                "properties": {"pixelSize": w},
+                "fields": "pixelSize",
+            }
+        }
+        for i, w in enumerate(widths)
+    ]
+
+
+# Column widths in pixels, tuned for typical content.
+#                       A(Дата) B(Кат)  C(Описание) D(Сумма) E(Чек)  F(Кто)  G(Прим)
+_EXPENSES_COL_WIDTHS = [110, 120, 220, 100, 200, 120, 160]
+#                        A(Дата) B(Сумма) C(Способ) D(Назн)  E(Остаток) F(Прим)
+_TRANSFERS_COL_WIDTHS = [110, 130, 140, 140, 160, 160]
+#                       A(Лейбл) B(Сумма) C(%)
+_SUMMARY_COL_WIDTHS = [180, 130, 80]
+
+
 def _build_format_requests(sheet_ids: dict[str, int]) -> list[dict[str, Any]]:
     """Assemble all formatting requests for the 3 sheets."""
     expenses_id = sheet_ids["Расходы"]
@@ -135,6 +163,10 @@ def _build_format_requests(sheet_ids: dict[str, int]) -> list[dict[str, Any]]:
         # Freeze header row
         _freeze_row_request(expenses_id),
         _freeze_row_request(transfers_id),
+        # Column widths
+        *_column_widths_request(expenses_id, _EXPENSES_COL_WIDTHS),
+        *_column_widths_request(transfers_id, _TRANSFERS_COL_WIDTHS),
+        *_column_widths_request(summary_id, _SUMMARY_COL_WIDTHS),
     ]
 
 

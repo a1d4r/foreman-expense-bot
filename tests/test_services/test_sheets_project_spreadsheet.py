@@ -88,7 +88,8 @@ async def test_calls_batch_update_for_formatting(mock_client: AsyncMock) -> None
     mock_client.batch_update.assert_called_once()
     args = mock_client.batch_update.call_args
     assert args[0][0] == SPREADSHEET_ID
-    assert len(args[0][1]) == 8  # 3 bold + 2 date + 2 freeze + 1 bold summary headers
+    # 4 bold + 2 date + 2 freeze + 7+6+3 column widths = 24
+    assert len(args[0][1]) == 24
 
 
 async def test_update_values_called_three_times(mock_client: AsyncMock) -> None:
@@ -158,7 +159,8 @@ def test_summary_empty_rows() -> None:
 def test_format_requests_count() -> None:
     sheet_ids = {"Расходы": 0, "Переводы": 1, "Сводка": 2}
     requests = _build_format_requests(sheet_ids)
-    assert len(requests) == 8
+    # 4 bold + 2 date + 2 freeze + 7+6+3 column widths = 24
+    assert len(requests) == 24
 
 
 def test_format_requests_contain_bold_headers() -> None:
@@ -201,6 +203,20 @@ def test_date_format_starts_from_row_1() -> None:
     date_requests = [r for r in requests if "repeatCell" in r and _is_date_format(r)]
     for req in date_requests:
         assert req["repeatCell"]["range"]["startRowIndex"] == 1
+
+
+def test_format_requests_contain_column_widths() -> None:
+    sheet_ids = {"Расходы": 10, "Переводы": 20, "Сводка": 30}
+    requests = _build_format_requests(sheet_ids)
+
+    width_requests = [r for r in requests if "updateDimensionProperties" in r]
+    assert len(width_requests) == 7 + 6 + 3  # expenses + transfers + summary
+
+    by_sheet = dict.fromkeys((10, 20, 30), 0)
+    for r in width_requests:
+        sid = r["updateDimensionProperties"]["range"]["sheetId"]
+        by_sheet[sid] += 1
+    assert by_sheet == {10: 7, 20: 6, 30: 3}
 
 
 # --- helpers ---
