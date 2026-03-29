@@ -1,5 +1,7 @@
 """Tests for ExpenseService."""
 
+from typing import TYPE_CHECKING
+
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
@@ -9,6 +11,9 @@ import time_machine
 from foreman_expense_bot.services.expense_service import EXPENSES_SHEET, ExpenseService
 from foreman_expense_bot.services.llm.schemas import TextExpenseResult
 
+if TYPE_CHECKING:
+    from foreman_expense_bot.config import Settings
+
 
 @pytest.fixture
 def sheets_client() -> AsyncMock:
@@ -16,8 +21,8 @@ def sheets_client() -> AsyncMock:
 
 
 @pytest.fixture
-def service(sheets_client: AsyncMock) -> ExpenseService:
-    return ExpenseService(sheets_client=sheets_client)
+def service(sheets_client: AsyncMock, settings: Settings) -> ExpenseService:
+    return ExpenseService(sheets_client=sheets_client, settings=settings)
 
 
 @time_machine.travel(datetime(2026, 3, 30, 12, tzinfo=UTC))
@@ -99,3 +104,18 @@ async def test_record_text_expense_date_format(
 
     row = sheets_client.append_row.call_args.args[2]
     assert row[0] == "05.01.2026"
+
+
+@time_machine.travel(datetime(2026, 3, 30, 22, 30, tzinfo=UTC))
+async def test_record_text_expense_moscow_timezone(
+    service: ExpenseService, sheets_client: AsyncMock
+) -> None:
+    """UTC 22:30 is already 2026-03-31 01:30 in Moscow (UTC+3)."""
+    result = TextExpenseResult(description="Ночная закупка", amount=500, category="Материалы")
+
+    await service.record_text_expense(
+        spreadsheet_id="sheet_tz", result=result, recorder_name="Тест"
+    )
+
+    row = sheets_client.append_row.call_args.args[2]
+    assert row[0] == "31.03.2026"

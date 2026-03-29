@@ -167,9 +167,7 @@ async def handle_expense_cancel(callback: CallbackQuery, state: FSMContext) -> N
 
 
 async def _resolve_active_project(
-    message: Message,
-    state: FSMContext,
-    project_repo: ProjectRepo,  # TODO: move to service layer
+    message: Message, state: FSMContext, project_repo: ProjectRepo
 ) -> Project | None:
     """Resolve the active project from FSM data. Returns None and replies on failure."""
     # Clear stale FSM state from abandoned flows

@@ -1,6 +1,7 @@
 from typing import Literal
 
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
     llm_text_api_key: SecretStr | None = None
     google_drive_root_folder_id: str
     foreman_telegram_ids: list[TelegramId]
+    timezone: ZoneInfo = ZoneInfo("Europe/Moscow")
     log_level: Literal["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"] = (
         "INFO"
     )
