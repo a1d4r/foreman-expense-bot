@@ -307,3 +307,18 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_services/test_drive_client.py`: 24 теста — create_folder (с/без parent), upload_file (bytes, content_type), share_file (reader/writer, notification), _is_retryable (parametrize), retry behaviour (transient/client/exhausted)
 - `make format && make lint && make test` — all green (173 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-010: Главное меню (ReplyKeyboard) и inline-клавиатуры
+- `foreman_expense_bot/bot/keyboards/main_menu.py`: `get_main_menu()` → ReplyKeyboardMarkup 2×2 (Расход, Перевод, Баланс, Объекты), `resize_keyboard=True`
+- Константы текста кнопок: `BTN_EXPENSE`, `BTN_TRANSFER`, `BTN_BALANCE`, `BTN_OBJECTS` — для матчинга в хендлерах через `F.text == BTN_EXPENSE`
+- `foreman_expense_bot/bot/keyboards/inline.py`: 6 CallbackData классов + 7 фабричных функций
+- CallbackData: `ProjectCallback` (select/archive), `CategoryCallback` (4 категории), `PaymentMethodCallback` (СБП/Наличные/Карта), `TransferPurposeCallback` (Аванс/Материалы/Работа/Другое), `ConfirmCallback` (yes/no/skip), `HelperCallback` (revoke)
+- Фабрики: `get_project_list_keyboard`, `get_category_keyboard`, `get_payment_method_keyboard`, `get_transfer_purpose_keyboard`, `get_confirm_keyboard`, `get_skip_keyboard`, `get_helper_list_keyboard`
+- Protocol-типы (`HasIdAndAddress`, `HasHelperFields`) для duck-typing в фабриках — совместимость с SQLAlchemy моделями и тестовыми объектами
+- `keyboards/__init__.py`: реэкспорт всех публичных объектов
+- `tests/test_keyboards/test_main_menu.py`: 4 теста (4 кнопки, тексты, resize, layout 2×2)
+- `tests/test_keyboards/test_inline.py`: 22 теста (project list + empty, callback pack/unpack, все категории, payment methods, transfer purposes, confirm yes/no, skip, helper list с fallback display_name→username→telegram_id, empty helpers, roundtrip для всех CallbackData, категории vs ExpenseCategory parametrize)
+- `make format && make lint && make test` — all green (184 tests passed)
+- **Status: done**
