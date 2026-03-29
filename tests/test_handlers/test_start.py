@@ -14,12 +14,13 @@ from foreman_expense_bot.bot.keyboards.main_menu import (
     BTN_OBJECTS,
     BTN_TRANSFER,
 )
-from foreman_expense_bot.models.project import Project, ProjectStatus
-from tests.test_handlers.conftest import FOREMAN_ID, HELPER_ID, make_message_update, make_user
-
-
-def _make_project(address: str = "ул. Ленина, 10") -> Project:
-    return Project(id=uuid.uuid4(), address=address, status=ProjectStatus.active)
+from tests.test_handlers.conftest import (
+    FOREMAN_ID,
+    HELPER_ID,
+    make_message_update,
+    make_project,
+    make_user,
+)
 
 
 def _get_send_message(bot: AsyncMock) -> SendMessage:
@@ -51,7 +52,7 @@ async def test_foreman_start_has_projects_no_active(
     dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
 ) -> None:
     """Foreman with projects but no active selection sees suggestion to choose."""
-    project_repo.list_active.return_value = [_make_project()]
+    project_repo.list_active.return_value = [make_project()]
 
     update = make_message_update("/start", make_user(FOREMAN_ID))
     await dp.feed_update(bot, update)
@@ -65,7 +66,7 @@ async def test_foreman_start_with_active_project(
     dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
 ) -> None:
     """Foreman with active project sees the project address."""
-    project = _make_project("ул. Пушкина, 5")
+    project = make_project("ул. Пушкина, 5")
     project_repo.get_by_id.return_value = project
 
     user = make_user(FOREMAN_ID)
@@ -131,7 +132,7 @@ async def test_helper_start_suggests_objects(
     """Helper without active project sees suggestion to choose one."""
     # helper_repo is used by AuthMiddleware to verify the user is an active helper.
     helper_repo.get_active_by_telegram_id.return_value = object()
-    project_repo.list_active.return_value = [_make_project()]
+    project_repo.list_active.return_value = [make_project()]
 
     user = make_user(HELPER_ID)
     update = make_message_update("/start", user)
@@ -149,7 +150,7 @@ async def test_helper_start_with_active_project(
     """Helper with active project sees the project address."""
     # helper_repo is used by AuthMiddleware to verify the user is an active helper.
     helper_repo.get_active_by_telegram_id.return_value = object()
-    project = _make_project("ул. Гагарина, 3")
+    project = make_project("ул. Гагарина, 3")
     project_repo.get_by_id.return_value = project
 
     user = make_user(HELPER_ID)

@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 import itertools
+import uuid
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
@@ -12,14 +13,16 @@ import pytest_asyncio
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import Chat, Message, Update, User
+from aiogram.types import CallbackQuery, Chat, Message, Update, User
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
-from foreman_expense_bot.bot.handlers import start_router
+from foreman_expense_bot.bot.handlers import projects_router, start_router
 from foreman_expense_bot.bot.middlewares.auth import AuthMiddleware
+from foreman_expense_bot.models.project import Project, ProjectStatus
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.types import TelegramId
 
 if TYPE_CHECKING:
@@ -42,6 +45,10 @@ class MockProvider(Provider):
     def helper_repo(self) -> HelperRepo:
         return AsyncMock(spec=HelperRepo)
 
+    @provide(scope=Scope.APP)
+    def project_service(self) -> ProjectService:
+        return AsyncMock(spec=ProjectService)
+
 
 @pytest_asyncio.fixture
 async def container() -> AsyncGenerator[AsyncContainer]:
@@ -60,6 +67,11 @@ async def helper_repo(container: AsyncContainer) -> AsyncMock:
     return await container.get(HelperRepo)  # type: ignore[no-any-return]
 
 
+@pytest_asyncio.fixture
+async def project_service(container: AsyncContainer) -> AsyncMock:
+    return await container.get(ProjectService)  # type: ignore[no-any-return]
+
+
 @pytest.fixture
 def bot() -> AsyncMock:
     mock = AsyncMock(spec=Bot)
@@ -73,6 +85,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     d = Dispatcher(storage=storage)
 
     d.include_router(start_router)
+    d.include_router(projects_router)
 
     # Order matters: dishka must run before auth so data["dishka_container"] exists.
     setup_dishka(container=container, router=d, auto_inject=True)
@@ -88,6 +101,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     await d.emit_shutdown()
     # Detach routers so they can be re-attached in the next test.
     start_router._parent_router = None
+    projects_router._parent_router = None
 
 
 # ------------------------------------------------------------------
@@ -110,3 +124,34 @@ def make_message_update(text: str = "/start", user: User | None = None) -> Updat
         message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, text=text
     )
     return Update(update_id=uid, message=message)
+
+
+def make_callback_update(data: str, user: User | None = None) -> Update:
+    uid = next(_update_id)
+    if user is None:
+        user = make_user()
+    chat = Chat(id=user.id, type="private")
+    message = Message(
+        message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, text="..."
+    )
+    callback = CallbackQuery(
+        id=str(uid), chat_instance=str(uid), from_user=user, data=data, message=message
+    )
+    return Update(update_id=uid, callback_query=callback)
+
+
+def make_project(
+    address: str = "ул. Ленина, 10",
+    client_name: str | None = None,
+    client_email: str | None = None,
+) -> Project:
+    return Project(
+        id=uuid.uuid4(),
+        address=address,
+        client_name=client_name,
+        client_email=client_email,
+        spreadsheet_id=f"sheet_{uuid.uuid4().hex[:8]}",
+        spreadsheet_url=f"https://docs.google.com/spreadsheets/d/sheet_{uuid.uuid4().hex[:8]}",
+        drive_folder_id=f"folder_{uuid.uuid4().hex[:8]}",
+        status=ProjectStatus.active,
+    )

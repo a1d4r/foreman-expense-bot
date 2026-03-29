@@ -351,3 +351,42 @@ Each entry: date, task ID, agent summary, status.
 - `foreman_expense_bot/bot/states/expense.py`: `ExpenseStates(StatesGroup)` — `waiting_confirmation`
 - `make format && make lint` — all green
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-019: Создание объекта (/new): FSM-флоу + сервис оркестрации
+- `foreman_expense_bot/services/project_service.py`: класс `ProjectService(project_repo, sheets_client, drive_client)`
+  - `create_project(address, client_name, client_email) -> Project` — оркестрация: Sheets → Drive folder → share (если email) → DB
+  - Google ресурсы создаются ДО записи в БД — при ошибке Google нет orphan DB record
+  - Логирование через loguru с bind(address=...)
+- `foreman_expense_bot/bot/handlers/projects.py`: Router с FSM-флоу `/new`
+  - `/new` → проверка role=foreman → `state.clear()` → `waiting_address`
+  - `waiting_address` (текст) → сохранить → `waiting_client_name` + Skip кнопка
+  - `waiting_client_name` (текст / ConfirmCallback skip) → `waiting_client_email` + Skip кнопка
+  - `waiting_client_email` (текст / ConfirmCallback skip) → `_create_project()` → success message + main menu
+  - После создания: `state.clear()` + `active_project_id` в FSM data
+  - Повторный `/new` во время FSM — сброс через `state.clear()`, начинает заново
+  - `/new` от помощника — "Эта команда доступна только прорабу"
+- `di/providers.py`:
+  - `DatabaseProvider.get_session()`: `factory.begin()` вместо `factory()` — авто-коммит/rollback при выходе из REQUEST scope
+  - `ServiceProvider.project_service = provide(ProjectService)` — dishka auto-wiring
+- `bot/handlers/__init__.py`: реэкспорт `projects_router`
+- `bot/main.py`: `dp.include_router(projects_router)`
+- `tests/test_handlers/conftest.py`: добавлен мок `ProjectService`, фикстура `project_service`, `make_callback_update()` helper, `projects_router` в dp
+- `tests/test_handlers/test_projects.py`: 7 тестов
+  - Happy path full: `/new` → address → client name → email → проект создан, active в FSM
+  - Happy path skip: `/new` → address → skip → skip → проект создан без опциональных полей
+  - Corner: `/new` в активном FSM → сброс, новый флоу
+  - Corner: `/new` сохраняет active_project_id предыдущего проекта
+  - Error: `/new` от помощника → отказ, service не вызван
+  - Error: сервис бросает исключение → пользователь видит ошибку, FSM сброшен
+  - Error: невалидный email → отклонён, state остаётся waiting_client_email
+
+**Ревью и исправления:**
+- try/except в `_create_project` — при ошибке Google API/DB пользователь видит "Не удалось создать объект", FSM сбрасывается
+- `_clear_fsm_keep_project()` — извлекает `active_project_id` перед `state.clear()`, восстанавливает после. Используется во всех точках очистки FSM
+- Валидация email через `email-validator` (python-email-validator) вместо regex — `validate_email(check_deliverability=False)`, normalized email
+- `make_project()` вынесена в `tests/test_handlers/conftest.py` — убрано дублирование между test_start.py и test_projects.py
+- `per-file-ignores` для `services/project_service.py` (TC001) — вместо inline `# noqa` комментариев
+- `make format && make lint && make test` — all green (195 tests passed)
+- **Status: done**

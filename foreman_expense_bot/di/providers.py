@@ -15,6 +15,7 @@ from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.google_base import discover_cached
 from foreman_expense_bot.services.google_client import create_client_creds, create_user_creds
+from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.services.sheets.client import SheetsClient
 from foreman_expense_bot.services.storage.drive import DriveClient
 
@@ -40,7 +41,7 @@ class DatabaseProvider(Provider):
     async def get_session(
         self, factory: async_sessionmaker[AsyncSession]
     ) -> AsyncIterator[AsyncSession]:
-        async with factory() as session:
+        async with factory.begin() as session:
             yield session
 
 
@@ -69,12 +70,16 @@ class RepositoryProvider(Provider):
 
 
 class ServiceProvider(Provider):
-    @provide(scope=Scope.REQUEST)
+    scope = Scope.REQUEST
+
+    project_service = provide(ProjectService)
+
+    @provide
     async def get_sheets_client(self, aiogoogle: Aiogoogle) -> SheetsClient:
         sheets_api = await discover_cached(aiogoogle, "sheets", "v4")
         return SheetsClient(aiogoogle, sheets_api)
 
-    @provide(scope=Scope.REQUEST)
+    @provide
     async def get_drive_client(self, aiogoogle: Aiogoogle) -> DriveClient:
         drive_api = await discover_cached(aiogoogle, "drive", "v3")
         return DriveClient(aiogoogle, drive_api)
