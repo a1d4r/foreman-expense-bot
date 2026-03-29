@@ -17,10 +17,10 @@ class Settings(BaseSettings):
     google_client_id: str
     google_client_secret: SecretStr
     google_refresh_token: SecretStr
-    llm_vision_model: str = "google:gemini-3-flash"
+    llm_vision_model: str = "openai/gpt-4.1-mini"
     llm_vision_base_url: str | None = None
     llm_vision_api_key: SecretStr | None = None
-    llm_text_model: str = "google:gemini-3-flash"
+    llm_text_model: str = "openai/gpt-4.1-nano"
     llm_text_base_url: str | None = None
     llm_text_api_key: SecretStr | None = None
     google_drive_root_folder_id: str

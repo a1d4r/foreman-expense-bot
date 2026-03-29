@@ -461,11 +461,17 @@ foreman-bot/
 
 ```env
 # Модель для vision-задач (распознавание чеков, фото, PDF)
-# Формат: провайдер:модель (pydantic-ai автоматически выбирает нужный SDK)
-LLM_VISION_MODEL=google:gemini-3-flash
+LLM_VISION_MODEL=openai/gpt-4.1-mini
 
 # Модель для текстовых задач (парсинг текстовых расходов)
-LLM_TEXT_MODEL=google:gemini-3-flash
+LLM_TEXT_MODEL=openai/gpt-4.1-nano
+
+# Custom base_url для OpenAI-compatible прокси (vsellm.ru)
+# Если задан — модель создаётся как OpenAIChatModel через OpenAIProvider
+LLM_VISION_BASE_URL=https://api.vsellm.ru/v1
+LLM_VISION_API_KEY=sk-...
+LLM_TEXT_BASE_URL=https://api.vsellm.ru/v1
+LLM_TEXT_API_KEY=sk-...
 
 # Прораб + отладочные пользователи (полный доступ)
 # Помощники добавляются через /helpers, им не нужно быть в этом списке
@@ -507,25 +513,31 @@ class ReceiptResult(BaseModel):
 ```
 
 ```python
-# src/services/llm/agents.py — определение агентов
-from pydantic_ai import Agent
+# services/llm/agents.py — определение агентов (без модели — передаётся при вызове)
+from pydantic_ai import Agent, ModelSettings
 from .schemas import TextExpenseResult, ReceiptResult
 from .prompts import TEXT_EXPENSE_INSTRUCTIONS, RECEIPT_INSTRUCTIONS
-from src.config import settings
 
-# Агент для парсинга текстовых расходов
 text_expense_agent = Agent(
-    model=settings.llm_text_model,       # например "google:gemini-3-flash"
-    output_type=TextExpenseResult,        # pydantic-ai гарантирует валидный output
+    output_type=TextExpenseResult,
     instructions=TEXT_EXPENSE_INSTRUCTIONS,
+    retries=2,
+    model_settings=ModelSettings(temperature=0.0),
 )
 
-# Агент для распознавания чеков (фото и PDF)
 receipt_agent = Agent(
-    model=settings.llm_vision_model,     # например "google:gemini-3-flash"
-    output_type=ReceiptResult,           # pydantic-ai гарантирует валидный output
+    output_type=ReceiptResult,
     instructions=RECEIPT_INSTRUCTIONS,
+    retries=2,
+    model_settings=ModelSettings(temperature=0.0),
 )
+
+# services/llm/model_factory.py — фабрика моделей
+# Если base_url задан → OpenAIChatModel(model, provider=OpenAIProvider(base_url, api_key))
+# Иначе → строка "провайдер:модель" для pydantic-ai
+# LLMModels dataclass предоставляется через DI (scope=APP)
+
+# Вызов: agent.run(user_message, model=llm_models.text)
 ```
 
 ```python
@@ -556,10 +568,12 @@ receipt = result.output  # Тот же ReceiptResult
 ```
 
 **Acceptance Criteria:**
-- Смена LLM-провайдера = изменение 1 переменной в `.env` (модель в формате `провайдер:модель`)
+- Смена LLM-провайдера = изменение переменных в `.env` (модель + опционально base_url/api_key)
+- Поддержка OpenAI-compatible прокси (vsellm.ru) через custom base_url — обязательная функциональность
 - Оба агента используют типизированный output (Pydantic-модели), валидация автоматическая
+- Агенты создаются без модели — модель передаётся при вызове `agent.run(model=...)` через DI (`LLMModels`)
 - Инструкции (промпты) общие для всех провайдеров (хранятся в `prompts.py`)
-- Можно использовать разные провайдеры для vision и text задач (одна модель Gemini Flash на обе задачи — оптимально по цене/качеству)
+- Рекомендуемый стек: **GPT-4.1 nano** (текст) + **GPT-4.1 mini** (vision/чеки/PDF) через vsellm.ru — ~$0.25/мес
 - При невалидном ответе от LLM pydantic-ai автоматически делает retry с описанием ошибки валидации
 
 ### 4.5 Google APIs через aiogoogle (OAuth2)
@@ -1204,7 +1218,7 @@ async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> No
 **Проблема:** Мятые, размытые или частично обрезанные чеки могут плохо распознаваться.
 
 **Решение:**
-- Использовать Gemini Flash с vision — отличное качество для русских чеков при низкой стоимости
+- Использовать GPT-4.1 mini с vision — хорошее качество для русских чеков, PDF, скриншотов при низкой стоимости
 - При низкой уверенности (confidence < 80 в `ReceiptResult`) — помечать запись статусом «Проверить» и просить пользователя подтвердить
 - Логировать нераспознанные чеки для анализа и улучшения инструкций агента
 - pydantic-ai автоматически retry при невалидном structured output, что повышает надёжность
@@ -1232,16 +1246,16 @@ async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> No
 
 **Проблема:** При активном использовании стоимость вызовов LLM API может расти.
 
-**Оценка расходов (при 20 объектах, ~10 расходов/день):**
+**Оценка расходов (200 чеков + 150 текстовых сообщений/мес, через vsellm.ru ×1.8):**
 
-| Операция | Модель | Стоимость/вызов | Вызовов/день | Итого/мес |
-|----------|--------|-----------------|--------------|-----------|
-| Текстовый расход | Gemini Flash | ~$0.0006 | 150 | ~$2.70 |
-| Фото чека | Gemini Flash (vision) | ~$0.0015 | 50 | ~$2.10 |
-| PDF | Gemini Flash (vision) | ~$0.002 | 10 | ~$0.60 |
-| **Итого** | | | | **~$5.4/мес** |
+| Операция | Модель | Стоимость/вызов | Вызовов/мес | Итого/мес |
+|----------|--------|-----------------|-------------|-----------|
+| Текстовый расход | GPT-4.1 nano ($0.10/$0.40/M) | ~$0.00007 | 150 | ~$0.02 |
+| Фото/PDF чека | GPT-4.1 mini ($0.40/$1.60/M) | ~$0.0012 | 200 | ~$0.43 |
+| **Итого (прямой API)** | | | | **~$0.25/мес** |
+| **Итого (через vsellm.ru)** | | | | **~$0.45/мес** |
 
-**Решение:** Одна модель Gemini Flash на обе задачи — оптимально по соотношению цена/качество. pydantic-ai позволяет переключать модели одной переменной.
+**Решение:** GPT-4.1 nano для текста + GPT-4.1 mini для vision через vsellm.ru. Стоимость ничтожна при любом объёме. pydantic-ai позволяет переключать модели через `.env`.
 
 **Дополнительно:** pydantic-ai предоставляет информацию об использовании токенов через `result.usage()`, что позволяет отслеживать затраты программно.
 
@@ -1283,8 +1297,12 @@ GOOGLE_CLIENT_ID=...                                  # OAuth2 Desktop app clien
 GOOGLE_CLIENT_SECRET=...                              # OAuth2 client secret
 GOOGLE_REFRESH_TOKEN=...                              # Получается через scripts/google_oauth.py
 GOOGLE_DRIVE_ROOT_FOLDER_ID=...                       # ID корневой папки «Учёт расходов» (создаётся вручную)
-LLM_VISION_MODEL=google:gemini-3-flash                # для фото/PDF чеков
-LLM_TEXT_MODEL=google:gemini-3-flash                  # для текстовых расходов
+LLM_VISION_MODEL=openai/gpt-4.1-mini                  # для фото/PDF чеков
+LLM_VISION_BASE_URL=https://api.vsellm.ru/v1          # OpenAI-compatible прокси (опционально)
+LLM_VISION_API_KEY=sk-...                              # API-ключ прокси (опционально)
+LLM_TEXT_MODEL=openai/gpt-4.1-nano                     # для текстовых расходов
+LLM_TEXT_BASE_URL=https://api.vsellm.ru/v1             # OpenAI-compatible прокси (опционально)
+LLM_TEXT_API_KEY=sk-...                                # API-ключ прокси (опционально)
 FOREMAN_TELEGRAM_IDS=[123456789]                      # JSON-массив: прораб + отладка
 LOG_LEVEL=INFO                                        # TRACE|DEBUG|INFO|SUCCESS|WARNING|ERROR|CRITICAL
 LOG_FORMAT=text                                       # text|json
@@ -1441,9 +1459,13 @@ class Settings(BaseSettings):
     google_client_secret: str
     google_refresh_token: str
 
-    # LLM — формат pydantic-ai: "провайдер:модель"
-    llm_vision_model: str = "google:gemini-3-flash"
-    llm_text_model: str = "google:gemini-3-flash"
+    # LLM — модель + опциональный прокси (base_url + api_key)
+    llm_vision_model: str = "openai/gpt-4.1-mini"
+    llm_vision_base_url: str | None = None
+    llm_vision_api_key: SecretStr | None = None
+    llm_text_model: str = "openai/gpt-4.1-nano"
+    llm_text_base_url: str | None = None
+    llm_text_api_key: SecretStr | None = None
 
     # Access control — прораб + отладка (полный доступ)
     foreman_telegram_ids: list[int]
