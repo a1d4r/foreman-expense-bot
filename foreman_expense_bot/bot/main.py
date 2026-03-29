@@ -7,6 +7,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 from dishka.integrations.aiogram import setup_dishka
 from loguru import logger
 
+from foreman_expense_bot.bot.handlers import start_router
 from foreman_expense_bot.bot.middlewares import AuthMiddleware
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.di import create_container
@@ -22,6 +23,8 @@ async def main() -> None:
     bot = Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     storage = RedisStorage.from_url(settings.redis_url)
     dp = Dispatcher(storage=storage)
+
+    dp.include_router(start_router)
 
     container = create_container(settings)
     setup_dishka(container, router=dp, auto_inject=True)

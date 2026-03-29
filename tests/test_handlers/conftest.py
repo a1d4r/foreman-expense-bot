@@ -1,0 +1,112 @@
+"""Shared fixtures for handler integration tests via Dispatcher.feed_update()."""
+
+from typing import TYPE_CHECKING
+
+import itertools
+
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock
+
+import pytest
+import pytest_asyncio
+
+from aiogram import Bot, Dispatcher
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import Chat, Message, Update, User
+from dishka import Provider, Scope, make_async_container, provide
+from dishka.integrations.aiogram import AiogramProvider, setup_dishka
+
+from foreman_expense_bot.bot.handlers import start_router
+from foreman_expense_bot.bot.middlewares.auth import AuthMiddleware
+from foreman_expense_bot.repositories.helper_repo import HelperRepo
+from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.types import TelegramId
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from dishka import AsyncContainer
+
+FOREMAN_ID = TelegramId(111_111_111)
+HELPER_ID = TelegramId(222_222_222)
+
+
+class MockProvider(Provider):
+    """APP-scoped mocks so tests can access the same instance that handlers receive."""
+
+    @provide(scope=Scope.APP)
+    def project_repo(self) -> ProjectRepo:
+        return AsyncMock(spec=ProjectRepo)
+
+    @provide(scope=Scope.APP)
+    def helper_repo(self) -> HelperRepo:
+        return AsyncMock(spec=HelperRepo)
+
+
+@pytest_asyncio.fixture
+async def container() -> AsyncGenerator[AsyncContainer]:
+    c = make_async_container(MockProvider(), AiogramProvider())
+    yield c
+    await c.close()
+
+
+@pytest_asyncio.fixture
+async def project_repo(container: AsyncContainer) -> AsyncMock:
+    return await container.get(ProjectRepo)  # type: ignore[no-any-return]
+
+
+@pytest_asyncio.fixture
+async def helper_repo(container: AsyncContainer) -> AsyncMock:
+    return await container.get(HelperRepo)  # type: ignore[no-any-return]
+
+
+@pytest.fixture
+def bot() -> AsyncMock:
+    mock = AsyncMock(spec=Bot)
+    mock.id = 123456
+    return mock
+
+
+@pytest_asyncio.fixture
+async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
+    storage = MemoryStorage()
+    d = Dispatcher(storage=storage)
+
+    d.include_router(start_router)
+
+    # Order matters: dishka must run before auth so data["dishka_container"] exists.
+    setup_dishka(container=container, router=d, auto_inject=True)
+
+    auth = AuthMiddleware(foreman_telegram_ids={FOREMAN_ID})
+    d.update.outer_middleware(auth)
+
+    # auto_inject registers a startup callback — emit it so handlers get wrapped.
+    await d.emit_startup()
+
+    yield d
+
+    await d.emit_shutdown()
+    # Detach routers so they can be re-attached in the next test.
+    start_router._parent_router = None
+
+
+# ------------------------------------------------------------------
+# Helpers for building aiogram Update objects
+# ------------------------------------------------------------------
+
+_update_id = itertools.count(1)
+
+
+def make_user(telegram_id: TelegramId = FOREMAN_ID) -> User:
+    return User(id=telegram_id, is_bot=False, first_name="Test")
+
+
+def make_message_update(text: str = "/start", user: User | None = None) -> Update:
+    uid = next(_update_id)
+    if user is None:
+        user = make_user()
+    chat = Chat(id=user.id, type="private")
+    message = Message(
+        message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, text=text
+    )
+    return Update(update_id=uid, message=message)

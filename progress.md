@@ -322,3 +322,23 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_keyboards/test_inline.py`: 22 теста (project list + empty, callback pack/unpack, все категории, payment methods, transfer purposes, confirm yes/no, skip, helper list с fallback display_name→username→telegram_id, empty helpers, roundtrip для всех CallbackData, категории vs ExpenseCategory parametrize)
 - `make format && make lint && make test` — all green (184 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-018: Хендлер /start: приветствие и главное меню
+- `foreman_expense_bot/bot/handlers/start.py`: Router + `CommandStart` handler
+- Принимает `user_role` из auth middleware, `FSMContext` для active_project_id, `ProjectRepo` через `FromDishka`
+- Прораб: приветствие + активный объект (из FSM/Redis) если есть, иначе предложение `/new` (нет проектов) или `/objects` (есть проекты)
+- Помощник: приветствие "подключены как помощник" + активный объект если есть
+- Оба получают `get_main_menu()` ReplyKeyboard
+- Если `active_project_id` в FSM указывает на удалённый проект — очистка FSM data
+- `bot/handlers/__init__.py`: реэкспорт `start_router`
+- `bot/main.py`: `dp.include_router(start_router)` зарегистрирован до `setup_dishka()`
+- `tests/test_handlers/conftest.py`: тестовая инфраструктура для хендлеров — `MockProvider` (APP-scoped моки репозиториев), `dp` фикстура (`MemoryStorage` + dishka + auth middleware + `emit_startup()`), хелперы `make_user()` и `make_message_update()`
+- `tests/test_handlers/test_start.py`: 7 тестов через `dp.feed_update()` — полный стек (auth + dishka + handler)
+  - foreman: no projects → `/new`, has projects → `/objects`, with active project → address, deleted active project → cleanup + fallback, main menu keyboard
+  - helper: greeting + keyboard, with active project → address
+- Ключевые находки: aiogram `message.answer()` вызывает `bot(SendMessage(...))` а не `bot.send_message()`; `auto_inject=True` требует `emit_startup()` для оборачивания хендлеров; middleware order: dishka → auth
+- pyproject.toml: per-file-ignores для `handlers/*.py` (TC001/TC002), `tests/**/conftest.py` (ARG001), TC002 добавлен в `tests/**/*.py`
+- `make format && make lint && make test` — all green (188 tests passed)
+- **Status: done**
