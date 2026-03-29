@@ -92,7 +92,7 @@
       "description": "Модуль конфигурации (pydantic-settings) + .env.example",
       "acceptance_criteria": [
         "foreman_expense_bot/config.py содержит класс Settings(BaseSettings) со всеми параметрами",
-        "Параметры: bot_token, database_url, redis_url, google_service_account_json, llm_vision_model, llm_text_model",
+        "Параметры: bot_token, database_url, redis_url, google_client_id, google_client_secret, google_refresh_token, llm_vision_model, llm_text_model",
         "model_config с env_file='.env'",
         "Синглтон-функция get_settings() с lru_cache",
         ".env.example создан со всеми переменными и комментариями",
@@ -1009,7 +1009,7 @@
         "В Settings добавлены опциональные поля: llm_text_base_url (str | None), llm_text_api_key (str | None), llm_vision_base_url (str | None), llm_vision_api_key (str | None)",
         "DI-провайдер или фабрика создаёт модель: если base_url задан — OpenAIChatModel(model, base_url=..., api_key=...), иначе — строка 'provider:model' как сейчас",
         "Агенты получают модель через DI (или при вызове agent.run(model=...)), а не при инстанцировании",
-        "Работает с OpenRouter (openrouter: префикс без base_url), vsellm.ru (openai: + base_url), прямыми провайдерами (anthropic:, google-gla:)",
+        "Работает с OpenRouter (openrouter: префикс без base_url), vsellm.ru (openai: + base_url), прямыми провайдерами (google-gla:, anthropic:)",
         ".env.example обновлён с примерами для OpenRouter и vsellm.ru",
         "Тесты: фабрика модели возвращает OpenAIChatModel при наличии base_url, строку при отсутствии",
         "make lint && make test — всё зелёное"

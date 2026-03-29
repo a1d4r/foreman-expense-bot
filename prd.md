@@ -462,10 +462,10 @@ foreman-bot/
 ```env
 # Модель для vision-задач (распознавание чеков, фото, PDF)
 # Формат: провайдер:модель (pydantic-ai автоматически выбирает нужный SDK)
-LLM_VISION_MODEL=anthropic:claude-sonnet-4-20250514
+LLM_VISION_MODEL=google:gemini-3-flash
 
 # Модель для текстовых задач (парсинг текстовых расходов)
-LLM_TEXT_MODEL=google:gemini-2.0-flash
+LLM_TEXT_MODEL=google:gemini-3-flash
 
 # Прораб + отладочные пользователи (полный доступ)
 # Помощники добавляются через /helpers, им не нужно быть в этом списке
@@ -515,14 +515,14 @@ from src.config import settings
 
 # Агент для парсинга текстовых расходов
 text_expense_agent = Agent(
-    model=settings.llm_text_model,       # например "google:gemini-2.0-flash"
+    model=settings.llm_text_model,       # например "google:gemini-3-flash"
     output_type=TextExpenseResult,        # pydantic-ai гарантирует валидный output
     instructions=TEXT_EXPENSE_INSTRUCTIONS,
 )
 
 # Агент для распознавания чеков (фото и PDF)
 receipt_agent = Agent(
-    model=settings.llm_vision_model,     # например "anthropic:claude-sonnet-4-20250514"
+    model=settings.llm_vision_model,     # например "google:gemini-3-flash"
     output_type=ReceiptResult,           # pydantic-ai гарантирует валидный output
     instructions=RECEIPT_INSTRUCTIONS,
 )
@@ -559,7 +559,7 @@ receipt = result.output  # Тот же ReceiptResult
 - Смена LLM-провайдера = изменение 1 переменной в `.env` (модель в формате `провайдер:модель`)
 - Оба агента используют типизированный output (Pydantic-модели), валидация автоматическая
 - Инструкции (промпты) общие для всех провайдеров (хранятся в `prompts.py`)
-- Можно использовать разные провайдеры для vision и text задач (например, Gemini Flash для текста, Claude Sonnet для фото)
+- Можно использовать разные провайдеры для vision и text задач (одна модель Gemini Flash на обе задачи — оптимально по цене/качеству)
 - При невалидном ответе от LLM pydantic-ai автоматически делает retry с описанием ошибки валидации
 
 ### 4.5 Google APIs через aiogoogle (OAuth2)
@@ -1204,7 +1204,7 @@ async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> No
 **Проблема:** Мятые, размытые или частично обрезанные чеки могут плохо распознаваться.
 
 **Решение:**
-- Использовать Claude Sonnet с vision — лучшее качество для русских чеков
+- Использовать Gemini Flash с vision — отличное качество для русских чеков при низкой стоимости
 - При низкой уверенности (confidence < 80 в `ReceiptResult`) — помечать запись статусом «Проверить» и просить пользователя подтвердить
 - Логировать нераспознанные чеки для анализа и улучшения инструкций агента
 - pydantic-ai автоматически retry при невалидном structured output, что повышает надёжность
@@ -1236,12 +1236,12 @@ async def cmd_start(message: Message, service: FromDishka[ProjectService]) -> No
 
 | Операция | Модель | Стоимость/вызов | Вызовов/день | Итого/мес |
 |----------|--------|-----------------|--------------|-----------|
-| Текстовый расход | Gemini Flash | ~$0.0005 | 150 | ~$2.25 |
-| Фото чека | Claude Sonnet (vision) | ~$0.01 | 50 | ~$15 |
-| PDF | Claude Sonnet (vision) | ~$0.005 | 10 | ~$1.50 |
-| **Итого** | | | | **~$19/мес** |
+| Текстовый расход | Gemini Flash | ~$0.0006 | 150 | ~$2.70 |
+| Фото чека | Gemini Flash (vision) | ~$0.0015 | 50 | ~$2.10 |
+| PDF | Gemini Flash (vision) | ~$0.002 | 10 | ~$0.60 |
+| **Итого** | | | | **~$5.4/мес** |
 
-**Решение:** Бюджет не критичен, но для оптимизации можно использовать дешёвые модели (Gemini Flash) для простых текстовых задач и Sonnet только для Vision. pydantic-ai позволяет переключать модели одной переменной, что упрощает эксперименты с соотношением цена/качество.
+**Решение:** Одна модель Gemini Flash на обе задачи — оптимально по соотношению цена/качество. pydantic-ai позволяет переключать модели одной переменной.
 
 **Дополнительно:** pydantic-ai предоставляет информацию об использовании токенов через `result.usage()`, что позволяет отслеживать затраты программно.
 
@@ -1283,8 +1283,8 @@ GOOGLE_CLIENT_ID=...                                  # OAuth2 Desktop app clien
 GOOGLE_CLIENT_SECRET=...                              # OAuth2 client secret
 GOOGLE_REFRESH_TOKEN=...                              # Получается через scripts/google_oauth.py
 GOOGLE_DRIVE_ROOT_FOLDER_ID=...                       # ID корневой папки «Учёт расходов» (создаётся вручную)
-LLM_VISION_MODEL=anthropic:claude-sonnet-4-20250514   # для фото/PDF чеков
-LLM_TEXT_MODEL=google:gemini-2.0-flash                # для текстовых расходов
+LLM_VISION_MODEL=google:gemini-3-flash                # для фото/PDF чеков
+LLM_TEXT_MODEL=google:gemini-3-flash                  # для текстовых расходов
 FOREMAN_TELEGRAM_IDS=[123456789]                      # JSON-массив: прораб + отладка
 LOG_LEVEL=INFO                                        # TRACE|DEBUG|INFO|SUCCESS|WARNING|ERROR|CRITICAL
 LOG_FORMAT=text                                       # text|json
@@ -1442,8 +1442,8 @@ class Settings(BaseSettings):
     google_refresh_token: str
 
     # LLM — формат pydantic-ai: "провайдер:модель"
-    llm_vision_model: str = "anthropic:claude-sonnet-4-20250514"
-    llm_text_model: str = "google:gemini-2.0-flash"
+    llm_vision_model: str = "google:gemini-3-flash"
+    llm_text_model: str = "google:gemini-3-flash"
 
     # Access control — прораб + отладка (полный доступ)
     foreman_telegram_ids: list[int]
