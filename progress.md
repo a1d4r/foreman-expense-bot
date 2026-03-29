@@ -415,3 +415,30 @@ Each entry: date, task ID, agent summary, status.
   - Drive error → no DB record
 - `make format && make lint && make test` — all green (198 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-29 — TASK-020: Просмотр и выбор объектов: /objects, /select, /info
+- `foreman_expense_bot/bot/handlers/objects.py`: Router с 3 хендлерами
+  - `/objects` + кнопка "🏗 Объекты" → список активных проектов с inline-кнопками для выбора
+  - `ProjectCallback(action="select")` → установка `active_project_id` в FSM (Redis)
+  - `/info` → детали активного объекта + баланс из листа «Сводка» (Sheets API)
+- Баланс: `sheets_client.get_values(spreadsheet_id, "Сводка!B3:B5")` → переведено / потрачено / остаток
+- Graceful degradation: при ошибке Sheets — "Не удалось загрузить баланс" (не падаем)
+- `_format_amount(raw)` — форматирование чисел из Sheets (Decimal, целые без дробной части)
+- `bot/keyboards/inline.py`: `HasIdAndAddress` Protocol → `@property` (read-only) — fix для mypy strict (Sequence[Project] → Sequence[HasIdAndAddress])
+- `bot/handlers/__init__.py`: реэкспорт `objects_router`
+- `bot/main.py`: `dp.include_router(objects_router)`
+- `tests/test_handlers/conftest.py`: добавлен мок `SheetsClient`, фикстура `sheets_client`, `objects_router` в dp
+- `tests/test_handlers/test_objects.py`: 9 тестов
+  - Happy: /objects с 3 объектами → inline-кнопки с адресами
+  - Happy: выбор объекта кнопкой → active_project_id обновлён в FSM
+  - Happy: /info с балансом из Sheets
+  - Corner: /objects без объектов → предложение /new
+  - Corner: кнопка "🏗 Объекты" работает как /objects
+  - Error: /info без активного объекта → предложение /objects
+  - Error: /info с удалённым активным объектом → очистка FSM + предложение /objects
+  - Error: выбор удалённого объекта → "не найден"
+  - Error: Sheets API ошибка → graceful degradation
+- `make format && make lint && make test` — all green (210 tests passed)
+- **Status: done**

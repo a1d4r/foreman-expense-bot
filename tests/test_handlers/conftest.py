@@ -17,12 +17,13 @@ from aiogram.types import CallbackQuery, Chat, Message, Update, User
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
-from foreman_expense_bot.bot.handlers import projects_router, start_router
+from foreman_expense_bot.bot.handlers import objects_router, projects_router, start_router
 from foreman_expense_bot.bot.middlewares.auth import AuthMiddleware
 from foreman_expense_bot.models.project import Project, ProjectStatus
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.project_service import ProjectService
+from foreman_expense_bot.services.sheets.client import SheetsClient
 from foreman_expense_bot.types import TelegramId
 
 if TYPE_CHECKING:
@@ -49,6 +50,10 @@ class MockProvider(Provider):
     def project_service(self) -> ProjectService:
         return AsyncMock(spec=ProjectService)
 
+    @provide(scope=Scope.APP)
+    def sheets_client(self) -> SheetsClient:
+        return AsyncMock(spec=SheetsClient)
+
 
 @pytest_asyncio.fixture
 async def container() -> AsyncGenerator[AsyncContainer]:
@@ -72,6 +77,11 @@ async def project_service(container: AsyncContainer) -> AsyncMock:
     return await container.get(ProjectService)  # type: ignore[no-any-return]
 
 
+@pytest_asyncio.fixture
+async def sheets_client(container: AsyncContainer) -> AsyncMock:
+    return await container.get(SheetsClient)  # type: ignore[no-any-return]
+
+
 @pytest.fixture
 def bot() -> AsyncMock:
     mock = AsyncMock(spec=Bot)
@@ -86,6 +96,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
 
     d.include_router(start_router)
     d.include_router(projects_router)
+    d.include_router(objects_router)
 
     # Order matters: dishka must run before auth so data["dishka_container"] exists.
     setup_dishka(container=container, router=d, auto_inject=True)
@@ -102,6 +113,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     # Detach routers so they can be re-attached in the next test.
     start_router._parent_router = None
     projects_router._parent_router = None
+    objects_router._parent_router = None
 
 
 # ------------------------------------------------------------------

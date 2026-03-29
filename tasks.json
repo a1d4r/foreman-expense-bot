@@ -80,7 +80,9 @@
         "Шаг 4: uv run python -c 'import aiogram; import sqlalchemy; import aiogoogle; import pydantic_ai' — без ошибок",
         "Шаг 5: Проверить, что aiosqlite НЕ в зависимостях (тесты идут на реальном PostgreSQL)"
       ],
-      "dependencies": ["TASK-001"],
+      "dependencies": [
+        "TASK-001"
+      ],
       "status": "done"
     },
     {
@@ -102,7 +104,9 @@
         "Шаг 3: Проверить, что .env в .gitignore",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-002"],
+      "dependencies": [
+        "TASK-002"
+      ],
       "status": "done"
     },
     {
@@ -125,7 +129,9 @@
         "Шаг 3: docker compose exec redis redis-cli ping — ответ PONG",
         "Шаг 4: docker compose --profile infra down"
       ],
-      "dependencies": ["TASK-001"],
+      "dependencies": [
+        "TASK-001"
+      ],
       "status": "done"
     },
     {
@@ -146,7 +152,10 @@
         "Шаг 3: uv run alembic --help — alembic доступен",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-003", "TASK-004"],
+      "dependencies": [
+        "TASK-003",
+        "TASK-004"
+      ],
       "status": "done"
     },
     {
@@ -171,7 +180,9 @@
         "Шаг 6: Проверить индекс на helpers.telegram_id",
         "Шаг 7: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-005"],
+      "dependencies": [
+        "TASK-005"
+      ],
       "status": "done"
     },
     {
@@ -200,7 +211,10 @@
         "Шаг 3: Проверить изоляцию тестов (порядок не влияет на результат)",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-034", "TASK-033"],
+      "dependencies": [
+        "TASK-034",
+        "TASK-033"
+      ],
       "status": "done"
     },
     {
@@ -222,7 +236,10 @@
         "Шаг 3: uv run python -c 'from foreman_expense_bot.bot.main import create_dispatcher; print(\"OK\")' — импорт без ошибок",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-003", "TASK-004"],
+      "dependencies": [
+        "TASK-003",
+        "TASK-004"
+      ],
       "status": "done"
     },
     {
@@ -246,7 +263,11 @@
         "Шаг 2: uv run pytest tests/test_middlewares/ -v — все тесты проходят",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-007", "TASK-008", "TASK-033"],
+      "dependencies": [
+        "TASK-007",
+        "TASK-008",
+        "TASK-033"
+      ],
       "status": "done"
     },
     {
@@ -264,7 +285,9 @@
         "Шаг 2: Проверить, что inline-клавиатуры для объектов генерируются корректно",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-008"],
+      "dependencies": [
+        "TASK-008"
+      ],
       "status": "done"
     },
     {
@@ -282,7 +305,9 @@
         "Шаг 1: uv run python -c 'from foreman_expense_bot.bot.states.project import CreateProjectStates; print(CreateProjectStates.waiting_address)' — без ошибок",
         "Шаг 2: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-008"],
+      "dependencies": [
+        "TASK-008"
+      ],
       "status": "done"
     },
     {
@@ -294,7 +319,9 @@
         "OBSOLETE — заменён на TASK-036. Service Account не может полноценно создавать Google Spreadsheets."
       ],
       "test_steps": [],
-      "dependencies": ["TASK-003"],
+      "dependencies": [
+        "TASK-003"
+      ],
       "status": "obsolete"
     },
     {
@@ -313,7 +340,9 @@
         "Шаг 2: Проверить, что дата записывается как Date, а не текст",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-036"],
+      "dependencies": [
+        "TASK-036"
+      ],
       "status": "done"
     },
     {
@@ -334,7 +363,9 @@
         "Шаг 3: Добавить тестовый расход и перевод, проверить что формулы на листе Сводка считают корректно",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-013"],
+      "dependencies": [
+        "TASK-013"
+      ],
       "status": "done"
     },
     {
@@ -355,7 +386,9 @@
         "Шаг 2: Расшарить файл по email, проверить что permission создан",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-036"],
+      "dependencies": [
+        "TASK-036"
+      ],
       "status": "done"
     },
     {
@@ -373,7 +406,9 @@
         "Шаг 2: Проверить, что category принимает только допустимые значения",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-002"],
+      "dependencies": [
+        "TASK-002"
+      ],
       "status": "done"
     },
     {
@@ -394,7 +429,10 @@
         "Шаг 4: Тест receipt_agent: отправить тестовое фото чека (BinaryContent) — получить ReceiptResult",
         "Шаг 5: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-016", "TASK-003"],
+      "dependencies": [
+        "TASK-016",
+        "TASK-003"
+      ],
       "status": "done"
     },
     {
@@ -418,7 +456,14 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_start.py -v — все тесты проходят",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-010", "TASK-033", "TASK-035"],
+      "dependencies": [
+        "TASK-007",
+        "TASK-008",
+        "TASK-009",
+        "TASK-010",
+        "TASK-033",
+        "TASK-035"
+      ],
       "status": "done"
     },
     {
@@ -445,7 +490,14 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_projects.py -v — все тесты проходят",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-011", "TASK-014", "TASK-015", "TASK-018", "TASK-033", "TASK-035"],
+      "dependencies": [
+        "TASK-011",
+        "TASK-014",
+        "TASK-015",
+        "TASK-018",
+        "TASK-033",
+        "TASK-035"
+      ],
       "status": "done"
     },
     {
@@ -471,8 +523,11 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_objects.py -v — все тесты проходят",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-019", "TASK-033"],
-      "status": "pending"
+      "dependencies": [
+        "TASK-019",
+        "TASK-033"
+      ],
+      "status": "done"
     },
     {
       "id": "TASK-021",
@@ -500,7 +555,12 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_expenses.py tests/test_services/test_expense_service.py -v",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-017", "TASK-013", "TASK-020", "TASK-033"],
+      "dependencies": [
+        "TASK-017",
+        "TASK-013",
+        "TASK-020",
+        "TASK-033"
+      ],
       "status": "pending"
     },
     {
@@ -525,7 +585,10 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_expenses.py -v -k photo",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-021", "TASK-015"],
+      "dependencies": [
+        "TASK-021",
+        "TASK-015"
+      ],
       "status": "pending"
     },
     {
@@ -549,7 +612,9 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_expenses.py -v -k pdf",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-022"],
+      "dependencies": [
+        "TASK-022"
+      ],
       "status": "pending"
     },
     {
@@ -574,7 +639,12 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_transfers.py -v",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-011", "TASK-013", "TASK-020", "TASK-033"],
+      "dependencies": [
+        "TASK-011",
+        "TASK-013",
+        "TASK-020",
+        "TASK-033"
+      ],
       "status": "pending"
     },
     {
@@ -598,7 +668,11 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_balance.py -v",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-020", "TASK-013", "TASK-033"],
+      "dependencies": [
+        "TASK-020",
+        "TASK-013",
+        "TASK-033"
+      ],
       "status": "pending"
     },
     {
@@ -626,7 +700,13 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_helpers.py -v",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-007", "TASK-009", "TASK-018", "TASK-033", "TASK-035"],
+      "dependencies": [
+        "TASK-007",
+        "TASK-009",
+        "TASK-018",
+        "TASK-033",
+        "TASK-035"
+      ],
       "status": "pending"
     },
     {
@@ -653,7 +733,12 @@
         "Шаг 2: uv run pytest tests/test_handlers/test_helper_auth.py -v",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-009", "TASK-021", "TASK-026", "TASK-033"],
+      "dependencies": [
+        "TASK-009",
+        "TASK-021",
+        "TASK-026",
+        "TASK-033"
+      ],
       "status": "pending"
     },
     {
@@ -674,7 +759,9 @@
         "Шаг 3: /archived — объект в списке",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-020"],
+      "dependencies": [
+        "TASK-020"
+      ],
       "status": "pending"
     },
     {
@@ -695,7 +782,10 @@
         "Шаг 4: Отправить текст без активного объекта — предложение выбрать",
         "Шаг 5: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-021", "TASK-022"],
+      "dependencies": [
+        "TASK-021",
+        "TASK-022"
+      ],
       "status": "pending"
     },
     {
@@ -715,7 +805,9 @@
         "Шаг 3: Две одновременные записи в одну таблицу — обе записаны корректно (no race condition)",
         "Шаг 4: make lint && uv run pytest — без ошибок"
       ],
-      "dependencies": ["TASK-013"],
+      "dependencies": [
+        "TASK-013"
+      ],
       "status": "pending"
     },
     {
@@ -734,7 +826,9 @@
         "Шаг 2: Проверить, что ошибки логируются с traceback",
         "Шаг 3: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-003"],
+      "dependencies": [
+        "TASK-003"
+      ],
       "status": "done"
     },
     {
@@ -755,7 +849,10 @@
         "Шаг 3: Отправить /start — бот отвечает",
         "Шаг 4: docker compose down — чистое завершение"
       ],
-      "dependencies": ["TASK-004", "TASK-008"],
+      "dependencies": [
+        "TASK-004",
+        "TASK-008"
+      ],
       "status": "pending"
     },
     {
@@ -778,7 +875,10 @@
         "Шаг 3: Проверить, что фикстура db_session изолирует тесты друг от друга",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-005", "TASK-004"],
+      "dependencies": [
+        "TASK-005",
+        "TASK-004"
+      ],
       "status": "done"
     },
     {
@@ -801,7 +901,10 @@
         "Шаг 1: make lint — без ошибок",
         "Шаг 2: make test — все тесты проходят (включая test_config.py и тесты миграций)"
       ],
-      "dependencies": ["TASK-006", "TASK-033"],
+      "dependencies": [
+        "TASK-006",
+        "TASK-033"
+      ],
       "status": "done"
     },
     {
@@ -836,7 +939,12 @@
         "Шаг 5: uv run pytest tests/ -v — все тесты проходят",
         "Шаг 6: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-007", "TASK-008", "TASK-009", "TASK-033"],
+      "dependencies": [
+        "TASK-007",
+        "TASK-008",
+        "TASK-009",
+        "TASK-033"
+      ],
       "status": "done"
     },
     {
@@ -863,7 +971,10 @@
         "Шаг 3: uv run pytest tests/test_config.py -v — тесты конфига проходят",
         "Шаг 4: make lint && make test — всё зелёное"
       ],
-      "dependencies": ["TASK-003", "TASK-035"],
+      "dependencies": [
+        "TASK-003",
+        "TASK-035"
+      ],
       "status": "done"
     },
     {
@@ -884,7 +995,9 @@
         "Шаг 1: uv run python scripts/google_oauth.py --help — выводит инструкцию",
         "Шаг 2: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-036"],
+      "dependencies": [
+        "TASK-036"
+      ],
       "status": "done"
     },
     {
@@ -907,7 +1020,10 @@
         "Шаг 3: Тест Settings с новыми полями — дефолтные значения None",
         "Шаг 4: make lint && make test — всё зелёное"
       ],
-      "dependencies": ["TASK-017", "TASK-003"],
+      "dependencies": [
+        "TASK-017",
+        "TASK-003"
+      ],
       "status": "pending"
     },
     {
@@ -939,7 +1055,10 @@
         "Шаг 3: uv run pytest tests/test_handlers/test_projects.py -v — все тесты проходят",
         "Шаг 4: make lint — без ошибок"
       ],
-      "dependencies": ["TASK-019", "TASK-015"],
+      "dependencies": [
+        "TASK-019",
+        "TASK-015"
+      ],
       "status": "done"
     }
   ]

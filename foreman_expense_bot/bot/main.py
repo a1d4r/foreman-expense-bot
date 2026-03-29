@@ -7,7 +7,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 from dishka.integrations.aiogram import setup_dishka
 from loguru import logger
 
-from foreman_expense_bot.bot.handlers import projects_router, start_router
+from foreman_expense_bot.bot.handlers import objects_router, projects_router, start_router
 from foreman_expense_bot.bot.middlewares import AuthMiddleware
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.di import create_container
@@ -26,6 +26,7 @@ async def main() -> None:
 
     dp.include_router(start_router)
     dp.include_router(projects_router)
+    dp.include_router(objects_router)
 
     container = create_container(settings)
     setup_dishka(container, router=dp, auto_inject=True)

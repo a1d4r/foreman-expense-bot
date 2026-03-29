@@ -14,15 +14,21 @@ if TYPE_CHECKING:
 
 
 class HasIdAndAddress(Protocol):
-    id: uuid.UUID
-    address: str
+    @property
+    def id(self) -> uuid.UUID: ...
+    @property
+    def address(self) -> str: ...
 
 
 class HasHelperFields(Protocol):
-    id: uuid.UUID
-    display_name: str | None
-    username: str | None
-    telegram_id: int
+    @property
+    def id(self) -> uuid.UUID: ...
+    @property
+    def display_name(self) -> str | None: ...
+    @property
+    def username(self) -> str | None: ...
+    @property
+    def telegram_id(self) -> int: ...
 
 
 EXPENSE_CATEGORIES: tuple[str, ...] = get_args(ExpenseCategory.__value__)

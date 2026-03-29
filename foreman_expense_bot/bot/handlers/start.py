@@ -69,7 +69,7 @@ async def _active_project_line(state: FSMContext, project_repo: ProjectRepo) -> 
 
     try:
         project_id = ProjectId(uuid.UUID(raw_id))
-    except (ValueError, AttributeError):
+    except ValueError:
         await state.update_data(active_project_id=None)
         return None
 
