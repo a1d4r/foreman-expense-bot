@@ -278,3 +278,19 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_services/test_sheets_client.py`: +1 тест для `update_values`
 - `make format && make lint && make test` — all green (131 tests passed)
 - **Status: done**
+
+### 2026-03-29 — TASK-017: LLM-агенты: text_expense_agent и receipt_agent (pydantic-ai)
+- `foreman_expense_bot/services/llm/agents.py`: два module-level агента (синглтоны)
+- `text_expense_agent: Agent[None, TextExpenseResult]` — парсинг текстовых сообщений о расходах
+- `receipt_agent: Agent[None, ReceiptResult]` — распознавание чеков/PDF через vision model
+- Оба агента без модели по умолчанию — модель передаётся при `agent.run(..., model=settings.llm_text_model)` из сервисного слоя
+- `retries=2` — автоматическая пересылка ошибок валидации structured output обратно модели
+- `ModelSettings(temperature=0.0)` — детерминизм при парсинге
+- Приём изображений/PDF через `BinaryContent(data=bytes, media_type="image/png")` в списке промпта
+- `.env.example`: добавлены комментарии про `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` (env vars для pydantic-ai)
+- `tests/test_services/test_llm_agents.py`: 18 тестов — TestModel (happy path, categories, nullable, total=None, invalid category rejection), FunctionModel (capture messages, verify BinaryContent in UserPromptPart), конфигурация (temperature parametrize, instructions, no default model)
+- Фабричные функции `_text_expense_args()` / `_receipt_args()` для базовых args с overrides
+- `@pytest.mark.parametrize` для binary content (image/pdf), temperature (оба агента)
+- pyproject.toml: SLF001 добавлен в per-file-ignores для тестов
+- `make format && make lint && make test` — all green (149 tests passed)
+- **Status: done**

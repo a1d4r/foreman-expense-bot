@@ -154,6 +154,7 @@ allowed-confusables = [
   "PLC1901", # Empty string comparison (explicit == "" is clearer in tests)
   "TC003", # stdlib imports needed at runtime for typeguard annotation resolution
   "PLC2701", # Private name imports allowed in tests (testing internal functions)
+  "SLF001", # Private member access allowed in tests (verifying agent/model internals)
 ]
 "tests/conftest.py" = [
   "E402", # Module level import not at top of file (load_dotenv must run before imports)
