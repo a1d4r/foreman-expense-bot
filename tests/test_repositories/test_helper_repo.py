@@ -4,8 +4,10 @@ import uuid
 
 import pytest
 
-from sqlalchemy.exc import IntegrityError, NoResultFound
-
+from foreman_expense_bot.repositories.exceptions import (
+    HelperAlreadyActiveError,
+    HelperNotFoundError,
+)
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.types import HelperId, TelegramId
 
@@ -83,7 +85,7 @@ async def test_revoke_already_revoked_idempotent(repo: HelperRepo) -> None:
 async def test_add_duplicate_active(repo: HelperRepo) -> None:
     await repo.add(telegram_id=TelegramId(777), username="dup")
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(HelperAlreadyActiveError):
         await repo.add(telegram_id=TelegramId(777), username="dup2")
 
 
@@ -98,5 +100,5 @@ async def test_list_active_empty(repo: HelperRepo) -> None:
 
 
 async def test_revoke_not_found(repo: HelperRepo) -> None:
-    with pytest.raises(NoResultFound):
+    with pytest.raises(HelperNotFoundError):
         await repo.revoke(HelperId(uuid.uuid4()))

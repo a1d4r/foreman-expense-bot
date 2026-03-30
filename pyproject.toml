@@ -137,7 +137,8 @@ unfixable = [
 ]
 allowed-confusables = [
   "а", "А", "б", "Б", "в", "В", "г", "Г", "е", "Е", "з", "З", "и", "И", "к", "К", "м", "М",
-  "н", "Н", "о", "О", "р", "Р", "с", "С", "т", "Т", "у", "У", "ф", "Ф", "х", "Х"  # Allow cyrillic letters
+  "н", "Н", "о", "О", "р", "Р", "с", "С", "т", "Т", "у", "У", "ф", "Ф", "х", "Х",  # Allow cyrillic letters
+  "➕",  # Heavy plus sign (UI button text)
 ]
 
 [tool.ruff.lint.per-file-ignores]

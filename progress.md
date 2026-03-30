@@ -558,3 +558,42 @@ Each entry: date, task ID, agent summary, status.
   - Corner: balance=None → сообщение без строки «Остаток»
 - `make format && make lint && make test` — all green (258 passed, 1 pre-existing failure in test_llm_agents)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-026: Управление помощниками (/helpers): список, добавление, удаление
+
+- `bot/states/helpers.py`: `AddHelperStates` с состоянием `waiting_forward`
+- `bot/keyboards/inline.py`:
+  - `ManageHelperCallback(prefix="manage_helper", action="add")` — callback для кнопки добавления
+  - `get_helper_list_keyboard()`: обновлён — revoke-кнопки для каждого помощника + «➕ Добавить помощника» внизу
+  - `pyproject.toml`: добавлен `➕` в `allowed-confusables`
+- `bot/handlers/helpers.py`: Router с 7 хендлерами:
+  - `/helpers` → только для прораба, показ списка помощников + клавиатура
+  - `ManageHelperCallback(add)` → FSM `waiting_forward`, инструкция «перешлите сообщение»
+  - `F.forward_from` в FSM → извлечение user info → `helper_repo.add()` → подтверждение + уведомление помощнику
+  - `F.forward_sender_name` в FSM → ошибка «скрыта пересылка»
+  - Catch-all в FSM → «перешлите сообщение»
+  - `/cancel` в FSM → возврат к списку
+  - `HelperCallback(revoke)` → `helper_repo.revoke()` → обновлённый список
+- Защита от ботов: `forward_from.is_bot` → отклонение
+- Дублирование: `IntegrityError` → информативное сообщение «уже является помощником»
+- Реактивация: обработка через `helper_repo.add()` (обнуление `revoked_at`)
+- `bot/handlers/__init__.py`: реэкспорт `helpers_router`
+- `bot/main.py`: `dp.include_router(helpers_router)` перед `expenses_router`
+- `tests/test_handlers/conftest.py`: `helpers_router` в dp, `make_forwarded_message_update()`, `make_forwarded_hidden_update()`
+- `tests/test_handlers/test_helpers.py`: 11 тестов
+  - Happy: пустой список → кнопка «Добавить»
+  - Happy: список с помощниками → имена отображены
+  - Happy: full flow — /helpers → add → forward → помощник добавлен + список обновлён
+  - Happy: revoke → удалён, обновлённый список
+  - Happy: реактивация отозванного помощника
+  - Corner: добавление уже активного → «уже является помощником»
+  - Corner: forward с hidden sender → сообщение об ошибке
+  - Corner: plain text в add state → подсказка «перешлите»
+  - Corner: cancel → возврат к списку
+  - Corner: forward от бота → отклонение
+  - Error: helper пытается /helpers → «только для прораба»
+- `tests/test_keyboards/test_inline.py`: обновлены 2 теста под новую клавиатуру с кнопкой «Добавить»
+- `make format && make lint && make test` — all green (270 passed)
+- **Status: done**

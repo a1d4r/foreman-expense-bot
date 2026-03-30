@@ -145,13 +145,13 @@ def test_helper_list_keyboard_display_name() -> None:
     helpers = [_make_helper(display_name="Петя"), _make_helper(display_name="Вася")]
     kb = get_helper_list_keyboard(helpers)
     texts = [btn.text for row in kb.inline_keyboard for btn in row]
-    assert texts == ["❌ Петя", "❌ Вася"]
+    assert texts == ["❌ Петя", "❌ Вася", "➕ Добавить помощника"]
 
 
 def test_helper_list_keyboard_fallback_to_username() -> None:
     h = _make_helper(display_name=None, username="ivan_helper")
     kb = get_helper_list_keyboard([h])
-    assert kb.inline_keyboard[0][0].text == "❌ ivan_helper"
+    assert kb.inline_keyboard[0][0].text == "❌ @ivan_helper"
 
 
 def test_helper_list_keyboard_fallback_to_telegram_id() -> None:
@@ -162,7 +162,8 @@ def test_helper_list_keyboard_fallback_to_telegram_id() -> None:
 
 def test_helper_list_empty() -> None:
     kb = get_helper_list_keyboard([])
-    assert kb.inline_keyboard == []
+    assert len(kb.inline_keyboard) == 1
+    assert kb.inline_keyboard[0][0].text == "➕ Добавить помощника"
 
 
 def test_helper_callback_roundtrip() -> None:

@@ -12,14 +12,26 @@ import pytest
 import pytest_asyncio
 
 from aiogram import Bot, Dispatcher
+from aiogram.enums import MessageOriginType
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.methods import SendMessage
-from aiogram.types import CallbackQuery, Chat, Document, Message, PhotoSize, Update, User
+from aiogram.types import (
+    CallbackQuery,
+    Chat,
+    Document,
+    Message,
+    MessageOriginHiddenUser,
+    MessageOriginUser,
+    PhotoSize,
+    Update,
+    User,
+)
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
 from foreman_expense_bot.bot.handlers import (
     expenses_router,
+    helpers_router,
     objects_router,
     projects_router,
     start_router,
@@ -145,6 +157,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     d.include_router(projects_router)
     d.include_router(objects_router)
     d.include_router(transfers_router)
+    d.include_router(helpers_router)
     d.include_router(expenses_router)
 
     # Order matters: dishka must run before auth so data["dishka_container"] exists.
@@ -164,6 +177,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     projects_router._parent_router = None
     objects_router._parent_router = None
     transfers_router._parent_router = None
+    helpers_router._parent_router = None
     expenses_router._parent_router = None
 
 
@@ -260,6 +274,36 @@ def make_image_document_update(
         message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, document=doc
     )
     return Update(update_id=uid, message=message), doc
+
+
+def make_forwarded_message_update(
+    from_user: User, forwarded_from: User, text: str = "Hello"
+) -> Update:
+    """Create an Update with a forwarded message (visible sender). Returns Update."""
+    uid = next(_update_id)
+    chat = Chat(id=from_user.id, type="private")
+    now = datetime.now(tz=UTC)
+    origin = MessageOriginUser(type=MessageOriginType.USER, date=now, sender_user=forwarded_from)
+    message = Message(
+        message_id=uid, date=now, chat=chat, from_user=from_user, text=text, forward_origin=origin
+    )
+    return Update(update_id=uid, message=message)
+
+
+def make_forwarded_hidden_update(
+    from_user: User, sender_name: str = "Hidden User", text: str = "Hello"
+) -> Update:
+    """Create an Update with a forwarded message from a user with hidden identity."""
+    uid = next(_update_id)
+    chat = Chat(id=from_user.id, type="private")
+    now = datetime.now(tz=UTC)
+    origin = MessageOriginHiddenUser(
+        type=MessageOriginType.HIDDEN_USER, date=now, sender_user_name=sender_name
+    )
+    message = Message(
+        message_id=uid, date=now, chat=chat, from_user=from_user, text=text, forward_origin=origin
+    )
+    return Update(update_id=uid, message=message)
 
 
 # ------------------------------------------------------------------

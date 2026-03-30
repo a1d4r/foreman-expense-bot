@@ -3,10 +3,14 @@ from typing import TYPE_CHECKING
 from datetime import UTC, datetime
 
 from sqlalchemy import select
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foreman_expense_bot.models.helper import Helper
+from foreman_expense_bot.repositories.exceptions import (
+    HelperAlreadyActiveError,
+    HelperNotFoundError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -29,8 +33,10 @@ class HelperRepo:
 
         If a helper with the given ``telegram_id`` was revoked earlier, the record
         is reactivated (``revoked_at`` cleared, ``username``/``display_name``
-        updated).  Attempting to add a duplicate *active* helper lets the database
-        ``UNIQUE`` constraint raise ``IntegrityError``.
+        updated).
+
+        Raises:
+            HelperAlreadyActiveError: if a helper with this telegram_id is already active.
         """
         stmt = select(Helper).where(
             Helper.telegram_id == telegram_id, Helper.revoked_at.isnot(None)
@@ -46,15 +52,21 @@ class HelperRepo:
 
         helper = Helper(telegram_id=telegram_id, username=username, display_name=display_name)
         self._session.add(helper)
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            raise HelperAlreadyActiveError(telegram_id) from exc
         return helper
 
     async def revoke(self, helper_id: HelperId) -> Helper:
-        """Soft-delete a helper by setting ``revoked_at``.  Idempotent."""
+        """Soft-delete a helper by setting ``revoked_at``.  Idempotent.
+
+        Raises:
+            HelperNotFoundError: if no helper with this ID exists.
+        """
         helper = await self._session.get(Helper, helper_id)
         if helper is None:
-            msg = f"Helper {helper_id} not found"
-            raise NoResultFound(msg)
+            raise HelperNotFoundError(helper_id)
         if helper.revoked_at is None:
             helper.revoked_at = datetime.now(tz=UTC)
             await self._session.flush()

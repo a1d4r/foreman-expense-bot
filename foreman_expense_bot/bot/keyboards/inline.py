@@ -65,6 +65,10 @@ class HelperCallback(CallbackData, prefix="helper"):
     id: str
 
 
+class ManageHelperCallback(CallbackData, prefix="manage_helper"):
+    action: Literal["add"]
+
+
 # --- Factory functions ---
 
 
@@ -150,16 +154,29 @@ def get_skip_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def helper_label(display_name: str | None, username: str | None, telegram_id: int) -> str:
+    """Format a helper's name for display: display_name → @username → telegram_id."""
+    if display_name:
+        return display_name
+    if username:
+        return f"@{username}"
+    return str(telegram_id)
+
+
 def get_helper_list_keyboard(helpers: Sequence[HasHelperFields]) -> InlineKeyboardMarkup:
-    """Inline keyboard with a revoke button for each helper."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=f"❌ {h.display_name or h.username or str(h.telegram_id)}",
-                    callback_data=HelperCallback(action="revoke", id=str(h.id)).pack(),
-                )
-            ]
-            for h in helpers
+    """Inline keyboard with revoke buttons for each helper and an add button."""
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                text=f"❌ {helper_label(h.display_name, h.username, h.telegram_id)}",
+                callback_data=HelperCallback(action="revoke", id=str(h.id)).pack(),
+            )
         ]
-    )
+        for h in helpers
+    ]
+    rows.append([
+        InlineKeyboardButton(
+            text="➕ Добавить помощника", callback_data=ManageHelperCallback(action="add").pack()
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

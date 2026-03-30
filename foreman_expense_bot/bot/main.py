@@ -9,6 +9,7 @@ from loguru import logger
 
 from foreman_expense_bot.bot.handlers import (
     expenses_router,
+    helpers_router,
     objects_router,
     projects_router,
     start_router,
@@ -37,6 +38,7 @@ async def main() -> None:
     dp.include_router(projects_router)
     dp.include_router(objects_router)
     dp.include_router(transfers_router)
+    dp.include_router(helpers_router)
     dp.include_router(expenses_router)
 
     container = create_container(settings)
