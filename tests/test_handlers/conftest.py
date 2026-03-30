@@ -13,7 +13,7 @@ import pytest_asyncio
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import CallbackQuery, Chat, Message, PhotoSize, Update, User
+from aiogram.types import CallbackQuery, Chat, Document, Message, PhotoSize, Update, User
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
@@ -225,3 +225,24 @@ def make_photo_update(user: User | None = None) -> tuple[Update, PhotoSize]:
         message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, photo=[photo]
     )
     return Update(update_id=uid, message=message), photo
+
+
+def make_image_document_update(
+    user: User | None = None, mime_type: str = "image/png"
+) -> tuple[Update, Document]:
+    """Create an Update with an image sent as a document. Returns (Update, Document)."""
+    uid = next(_update_id)
+    if user is None:
+        user = make_user()
+    chat = Chat(id=user.id, type="private")
+    doc = Document(
+        file_id=f"doc_file_id_{uid}",
+        file_unique_id=f"doc_unique_{uid}",
+        file_name=f"receipt_{uid}.png",
+        mime_type=mime_type,
+        file_size=250_000,
+    )
+    message = Message(
+        message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, document=doc
+    )
+    return Update(update_id=uid, message=message), doc

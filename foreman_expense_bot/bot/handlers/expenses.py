@@ -269,7 +269,7 @@ async def handle_receipt_confirm(
             spreadsheet_id=data["expense_spreadsheet_id"],
             result=result,
             photo_bytes=photo_bytes,
-            mime_type="image/jpeg",
+            mime_type=data.get("receipt_mime_type", "image/jpeg"),
             receipts_folder_id=data["expense_receipts_folder_id"],
             recorder_name=recorder_name,
         )
@@ -298,32 +298,29 @@ async def handle_receipt_cancel(callback: CallbackQuery, state: FSMContext) -> N
 
 
 # ------------------------------------------------------------------
-# Photo → receipt expense (catch-all for photos)
+# Photo / image-document → receipt expense
 # ------------------------------------------------------------------
 
+IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"})
 
-@router.message(F.photo)
-async def handle_expense_photo(
+
+async def _process_receipt(
     message: Message,
     state: FSMContext,
-    project_repo: FromDishka[ProjectRepo],
-    llm_models: FromDishka[LLMModels],
+    project: Project,
+    file_id: str,
+    mime_type: str,
+    llm_models: LLMModels,
 ) -> None:
-    """Receive a photo and parse it as a receipt via vision LLM."""
-    project = await _resolve_active_project(message, state, project_repo)
-    if project is None:
-        return
-
-    # Download the largest photo resolution
-    photo = message.photo[-1]  # type: ignore[index]
+    """Shared logic: download file → LLM vision → FSM confirmation flow."""
     try:
         bio = io.BytesIO()
-        await message.bot.download(photo, destination=bio)  # type: ignore[union-attr]
+        await message.bot.download(file_id, destination=bio)  # type: ignore[union-attr]
         photo_bytes = bio.getvalue()
     except Exception:  # noqa: BLE001
-        logger.exception("Failed to download photo from Telegram")
+        logger.exception("Failed to download file from Telegram")
         await message.answer(
-            "Не удалось загрузить фото. Попробуйте ещё раз.", reply_markup=get_main_menu()
+            "Не удалось загрузить файл. Попробуйте ещё раз.", reply_markup=get_main_menu()
         )
         return
 
@@ -331,7 +328,7 @@ async def handle_expense_photo(
 
     try:
         llm_result = await receipt_agent.run(
-            [BinaryContent(data=photo_bytes, media_type="image/jpeg")], model=llm_models.vision
+            [BinaryContent(data=photo_bytes, media_type=mime_type)], model=llm_models.vision
         )
     except Exception:  # noqa: BLE001
         logger.exception("LLM receipt recognition failed")
@@ -342,7 +339,7 @@ async def handle_expense_photo(
         return
 
     parsed = llm_result.output
-    receipt_fsm_data = _build_receipt_fsm_data(parsed, project, photo.file_id)
+    receipt_fsm_data = _build_receipt_fsm_data(parsed, project, file_id, mime_type)
 
     if parsed.total is None:
         await state.set_state(ExpenseStates.waiting_receipt_amount)
@@ -358,6 +355,38 @@ async def handle_expense_photo(
     await message.answer(
         _build_receipt_confirmation(parsed, project.address), reply_markup=get_confirm_keyboard()
     )
+
+
+@router.message(F.photo)
+async def handle_expense_photo(
+    message: Message,
+    state: FSMContext,
+    project_repo: FromDishka[ProjectRepo],
+    llm_models: FromDishka[LLMModels],
+) -> None:
+    """Receive a compressed photo and parse it as a receipt."""
+    project = await _resolve_active_project(message, state, project_repo)
+    if project is None:
+        return
+    photo = message.photo[-1]  # type: ignore[index]
+    await _process_receipt(message, state, project, photo.file_id, "image/jpeg", llm_models)
+
+
+@router.message(F.document, F.document.mime_type.func(lambda m: m in IMAGE_MIME_TYPES))
+async def handle_expense_image_document(
+    message: Message,
+    state: FSMContext,
+    project_repo: FromDishka[ProjectRepo],
+    llm_models: FromDishka[LLMModels],
+) -> None:
+    """Receive an image sent as uncompressed file and parse it as a receipt."""
+    project = await _resolve_active_project(message, state, project_repo)
+    if project is None:
+        return
+    # F.document + mime_type filter guarantee both are present
+    file_id: str = message.document.file_id  # type: ignore[union-attr]
+    mime: str = message.document.mime_type  # type: ignore[union-attr,assignment]
+    await _process_receipt(message, state, project, file_id, mime, llm_models)
 
 
 # ------------------------------------------------------------------
@@ -462,7 +491,7 @@ async def handle_expense_text(
 
 
 def _build_receipt_fsm_data(
-    result: ReceiptResult, project: Project, file_id: str
+    result: ReceiptResult, project: Project, file_id: str, mime_type: str = "image/jpeg"
 ) -> dict[str, Any]:
     """Serialize ReceiptResult + project info into FSM-storable dict.
 
@@ -471,6 +500,7 @@ def _build_receipt_fsm_data(
     """
     return {
         "receipt_file_id": file_id,
+        "receipt_mime_type": mime_type,
         "receipt_store": result.store,
         "receipt_description": result.description,
         "receipt_total": result.total,
