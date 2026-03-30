@@ -11,13 +11,14 @@ import pytest_asyncio
 
 from aiogram import Dispatcher
 from aiogram.fsm.context import FSMContext
-from aiogram.methods import SendMessage
 from aiogram.types import User
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
 from foreman_expense_bot.services.llm.schemas import ReceiptItem, ReceiptResult, TextExpenseResult
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
+    get_all_send_messages,
+    get_last_send_message,
     make_callback_update,
     make_image_document_update,
     make_message_update,
@@ -25,22 +26,6 @@ from tests.test_handlers.conftest import (
     make_project,
     make_user,
 )
-
-
-def _get_all_send_messages(bot: AsyncMock) -> list[SendMessage]:
-    """Extract all SendMessage calls from bot mock."""
-    return [
-        call.args[0]
-        for call in bot.call_args_list
-        if call.args and isinstance(call.args[0], SendMessage)
-    ]
-
-
-def _get_last_send_message(bot: AsyncMock) -> SendMessage:
-    msgs = _get_all_send_messages(bot)
-    assert msgs, "No SendMessage calls found"
-    return msgs[-1]
-
 
 # ------------------------------------------------------------------
 # Shared fixtures for expense tests
@@ -97,7 +82,7 @@ async def test_text_expense_happy_path(
     parsed = TextExpenseResult(description="Ламинат", amount=85000, category="Материалы", notes="")
     await _send_expense_text(dp, bot, user, "ламинат 85000", parsed)
 
-    msgs = _get_all_send_messages(bot)
+    msgs = get_all_send_messages(bot)
     assert any("Распознаю расход" in m.text for m in msgs)
     assert "Ламинат" in msgs[-1].text
     assert "85000" in msgs[-1].text or "85 000" in msgs[-1].text
@@ -115,7 +100,7 @@ async def test_text_expense_happy_path(
     assert kwargs["result"].description == "Ламинат"
     assert kwargs["result"].amount == 85000
     assert kwargs["recorder_name"] == "Test"
-    assert "Расход записан" in _get_last_send_message(bot).text
+    assert "Расход записан" in get_last_send_message(bot).text
 
 
 async def test_text_expense_work_category(
@@ -132,7 +117,7 @@ async def test_text_expense_work_category(
     )
     await _send_expense_text(dp, bot, user, "демонтаж стен 45т", parsed)
 
-    confirm_msg = _get_last_send_message(bot)
+    confirm_msg = get_last_send_message(bot)
     assert "Демонтаж стен" in confirm_msg.text
     assert "Работа" in confirm_msg.text
 
@@ -165,13 +150,13 @@ async def test_text_expense_no_amount(
     )
     await _send_expense_text(dp, bot, user, "ламинат дубовый", parsed)
 
-    assert "сумму" in _get_last_send_message(bot).text.lower()
+    assert "сумму" in get_last_send_message(bot).text.lower()
 
     # User enters amount
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("85000", user))
 
-    confirm_msg = _get_last_send_message(bot)
+    confirm_msg = get_last_send_message(bot)
     assert "85000" in confirm_msg.text or "85 000" in confirm_msg.text
     assert "Ламинат дубовый" in confirm_msg.text
     assert confirm_msg.reply_markup is not None
@@ -196,7 +181,7 @@ async def test_text_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, us
         await dp.feed_update(bot, make_message_update("ламинат 85000", user))
         mock_agent.run.assert_not_called()
 
-    assert "/objects" in _get_last_send_message(bot).text
+    assert "/objects" in get_last_send_message(bot).text
 
 
 async def test_text_expense_deleted_project(
@@ -210,7 +195,7 @@ async def test_text_expense_deleted_project(
 
     await dp.feed_update(bot, make_message_update("ламинат 85000", user))
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "не найден" in last_msg.text.lower()
     assert "/objects" in last_msg.text
 
@@ -224,7 +209,7 @@ async def test_text_expense_invalid_uuid_in_state(
 
     await dp.feed_update(bot, make_message_update("ламинат 85000", user))
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "некорректный" in last_msg.text.lower() or "/objects" in last_msg.text
 
 
@@ -251,7 +236,7 @@ async def test_text_expense_cancel(
     await dp.feed_update(bot, cb_update)
 
     expense_service.record_text_expense.assert_not_awaited()
-    assert "отменён" in _get_last_send_message(bot).text.lower()
+    assert "отменён" in get_last_send_message(bot).text.lower()
 
     # FSM should be cleared but active_project_id preserved
     fsm_data = await fsm_with_project.get_data()
@@ -277,7 +262,7 @@ async def test_text_expense_llm_error(
         mock_agent.run = AsyncMock(side_effect=RuntimeError("LLM API timeout"))
         await dp.feed_update(bot, make_message_update("ламинат 85000", user))
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "не удалось" in last_msg.text.lower() or "распознать" in last_msg.text.lower()
 
 
@@ -304,7 +289,7 @@ async def test_text_expense_sheets_error_on_confirm(
     cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
     await dp.feed_update(bot, cb_update)
 
-    assert "не удалось" in _get_last_send_message(bot).text.lower()
+    assert "не удалось" in get_last_send_message(bot).text.lower()
 
     # FSM should be cleared but active_project_id preserved
     fsm_data = await fsm_with_project.get_data()
@@ -321,7 +306,7 @@ async def test_expense_button_hint(dp: Dispatcher, bot: AsyncMock, user: User) -
     """Pressing the '🧾 Расход' button shows a hint."""
     await dp.feed_update(bot, make_message_update("🧾 Расход", user))
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "расход" in last_msg.text.lower()
     assert "например" in last_msg.text.lower()
 
@@ -342,14 +327,14 @@ async def test_amount_input_invalid_text(
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("абв", user))
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "корректную" in last_msg.text.lower() or "сумму" in last_msg.text.lower()
 
     # Enter valid amount → should work
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("85000", user))
 
-    confirm_msg = _get_last_send_message(bot)
+    confirm_msg = get_last_send_message(bot)
     assert "Ламинат" in confirm_msg.text
     assert confirm_msg.reply_markup is not None
 
@@ -365,7 +350,7 @@ async def test_amount_input_negative_or_zero(
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update(value, user))
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "корректную" in last_msg.text.lower() or "больше 0" in last_msg.text.lower()
 
 
@@ -432,7 +417,7 @@ async def test_photo_expense_happy_path(
     """Photo → LLM receipt parse → confirmation → Drive + Sheets write."""
     await _send_photo(dp, bot, user, SAMPLE_RECEIPT)
 
-    msgs = _get_all_send_messages(bot)
+    msgs = get_all_send_messages(bot)
     assert any("Распознаю чек" in m.text for m in msgs)
     confirm_msg = msgs[-1]
     assert "Леруа Мерлен" in confirm_msg.text
@@ -459,7 +444,7 @@ async def test_photo_expense_happy_path(
     assert kwargs["mime_type"] == "image/jpeg"
     assert kwargs["receipts_folder_id"] == project.receipts_folder_id
     assert kwargs["recorder_name"] == "Test"
-    assert "Расход записан" in _get_last_send_message(bot).text
+    assert "Расход записан" in get_last_send_message(bot).text
 
 
 # ------------------------------------------------------------------
@@ -474,7 +459,7 @@ async def test_photo_expense_low_confidence(
     low_conf = SAMPLE_RECEIPT.model_copy(update={"confidence": 65})
     await _send_photo(dp, bot, user, low_conf)
 
-    confirm_msg = _get_last_send_message(bot)
+    confirm_msg = get_last_send_message(bot)
     assert "⚠️" in confirm_msg.text
     assert "65%" in confirm_msg.text
 
@@ -496,14 +481,14 @@ async def test_photo_expense_no_total(
     no_total = SAMPLE_RECEIPT.model_copy(update={"total": None})
     await _send_photo(dp, bot, user, no_total)
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "сумму" in last_msg.text.lower()
 
     # User enters amount
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("15230", user))
 
-    confirm_msg = _get_last_send_message(bot)
+    confirm_msg = get_last_send_message(bot)
     assert "15230" in confirm_msg.text or "15 230" in confirm_msg.text
     assert "Леруа Мерлен" in confirm_msg.text
     assert confirm_msg.reply_markup is not None
@@ -532,7 +517,7 @@ async def test_photo_expense_download_error(
 
     await dp.feed_update(bot, update)
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "не удалось" in last_msg.text.lower() or "загрузить" in last_msg.text.lower()
 
 
@@ -552,7 +537,7 @@ async def test_photo_expense_llm_error(
         mock_agent.run = AsyncMock(side_effect=RuntimeError("Vision model timeout"))
         await dp.feed_update(bot, update)
 
-    last_msg = _get_last_send_message(bot)
+    last_msg = get_last_send_message(bot)
     assert "не удалось" in last_msg.text.lower() or "распознать" in last_msg.text.lower()
 
 
@@ -578,7 +563,7 @@ async def test_photo_expense_cancel(
     await dp.feed_update(bot, cb_update)
 
     expense_service.record_receipt_expense.assert_not_awaited()
-    assert "отменён" in _get_last_send_message(bot).text.lower()
+    assert "отменён" in get_last_send_message(bot).text.lower()
 
     # FSM should be cleared but active_project_id preserved
     fsm_data = await fsm_with_project.get_data()
@@ -600,7 +585,7 @@ async def test_photo_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, u
         await dp.feed_update(bot, update)
         mock_agent.run.assert_not_called()
 
-    assert "/objects" in _get_last_send_message(bot).text
+    assert "/objects" in get_last_send_message(bot).text
 
 
 # ==================================================================
@@ -634,7 +619,7 @@ async def test_image_document_happy_path(
     """Image sent as file → LLM receipt parse → confirm → Drive + Sheets."""
     await _send_image_document(dp, bot, user, SAMPLE_RECEIPT, mime_type="image/png")
 
-    msgs = _get_all_send_messages(bot)
+    msgs = get_all_send_messages(bot)
     assert any("Распознаю чек" in m.text for m in msgs)
     confirm_msg = msgs[-1]
     assert "Леруа Мерлен" in confirm_msg.text
@@ -650,7 +635,7 @@ async def test_image_document_happy_path(
     kwargs = expense_service.record_receipt_expense.call_args.kwargs
     assert kwargs["mime_type"] == "image/png"
     assert kwargs["recorder_name"] == "Test"
-    assert "Расход записан" in _get_last_send_message(bot).text
+    assert "Расход записан" in get_last_send_message(bot).text
 
 
 async def test_image_document_non_image_ignored(

@@ -9,3 +9,4 @@ class TransferStates(StatesGroup):
     waiting_amount = State()
     waiting_payment_method = State()
     waiting_purpose = State()
+    waiting_confirmation = State()

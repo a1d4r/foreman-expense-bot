@@ -20,6 +20,7 @@ from foreman_expense_bot.services.llm.model_factory import LLMModels, create_llm
 from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.services.sheets.client import SheetsClient
 from foreman_expense_bot.services.storage.drive import DriveClient
+from foreman_expense_bot.services.transfer_service import TransferService
 
 
 class ConfigProvider(Provider):
@@ -82,6 +83,7 @@ class ServiceProvider(Provider):
 
     project_service = provide(ProjectService)
     expense_service = provide(ExpenseService)
+    transfer_service = provide(TransferService)
 
     @provide
     async def get_sheets_client(self, aiogoogle: Aiogoogle) -> SheetsClient:

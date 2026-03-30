@@ -13,6 +13,7 @@ import pytest_asyncio
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.methods import SendMessage
 from aiogram.types import CallbackQuery, Chat, Document, Message, PhotoSize, Update, User
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
@@ -22,6 +23,7 @@ from foreman_expense_bot.bot.handlers import (
     objects_router,
     projects_router,
     start_router,
+    transfers_router,
 )
 from foreman_expense_bot.bot.middlewares.auth import AuthMiddleware
 from foreman_expense_bot.models.project import Project, ProjectStatus
@@ -32,6 +34,7 @@ from foreman_expense_bot.services.llm.model_factory import LLMModels
 from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.services.sheets.client import SheetsClient
 from foreman_expense_bot.services.storage.drive import DriveClient
+from foreman_expense_bot.services.transfer_service import TransferService
 from foreman_expense_bot.types import TelegramId
 
 if TYPE_CHECKING:
@@ -69,6 +72,10 @@ class MockProvider(Provider):
     @provide(scope=Scope.APP)
     def drive_client(self) -> DriveClient:
         return AsyncMock(spec=DriveClient)
+
+    @provide(scope=Scope.APP)
+    def transfer_service(self) -> TransferService:
+        return AsyncMock(spec=TransferService)
 
     @provide(scope=Scope.APP)
     def llm_models(self) -> LLMModels:
@@ -113,6 +120,11 @@ async def drive_client(container: AsyncContainer) -> AsyncMock:
 
 
 @pytest_asyncio.fixture
+async def transfer_service(container: AsyncContainer) -> AsyncMock:
+    return await container.get(TransferService)  # type: ignore[no-any-return]
+
+
+@pytest_asyncio.fixture
 async def llm_models(container: AsyncContainer) -> LLMModels:
     return await container.get(LLMModels)
 
@@ -132,6 +144,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     d.include_router(start_router)
     d.include_router(projects_router)
     d.include_router(objects_router)
+    d.include_router(transfers_router)
     d.include_router(expenses_router)
 
     # Order matters: dishka must run before auth so data["dishka_container"] exists.
@@ -150,6 +163,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     start_router._parent_router = None
     projects_router._parent_router = None
     objects_router._parent_router = None
+    transfers_router._parent_router = None
     expenses_router._parent_router = None
 
 
@@ -246,3 +260,24 @@ def make_image_document_update(
         message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, document=doc
     )
     return Update(update_id=uid, message=message), doc
+
+
+# ------------------------------------------------------------------
+# Message assertion helpers
+# ------------------------------------------------------------------
+
+
+def get_all_send_messages(bot: AsyncMock) -> list[SendMessage]:
+    """Extract all SendMessage calls from bot mock."""
+    return [
+        call.args[0]
+        for call in bot.call_args_list
+        if call.args and isinstance(call.args[0], SendMessage)
+    ]
+
+
+def get_last_send_message(bot: AsyncMock) -> SendMessage:
+    """Get the last SendMessage call from bot mock. Asserts at least one exists."""
+    msgs = get_all_send_messages(bot)
+    assert msgs, "No SendMessage calls found"
+    return msgs[-1]

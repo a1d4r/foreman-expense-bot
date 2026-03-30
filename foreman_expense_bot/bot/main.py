@@ -12,6 +12,7 @@ from foreman_expense_bot.bot.handlers import (
     objects_router,
     projects_router,
     start_router,
+    transfers_router,
 )
 from foreman_expense_bot.bot.middlewares import AuthMiddleware
 from foreman_expense_bot.config import get_settings
@@ -35,6 +36,7 @@ async def main() -> None:
     dp.include_router(start_router)
     dp.include_router(projects_router)
     dp.include_router(objects_router)
+    dp.include_router(transfers_router)
     dp.include_router(expenses_router)
 
     container = create_container(settings)

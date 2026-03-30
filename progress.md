@@ -522,3 +522,39 @@ Each entry: date, task ID, agent summary, status.
   - `_mock_bot_download()` — side_effect mock для `bot.download` с записью в destination BytesIO
 - `make format && make lint && make test` — all green (247 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-024: Фиксация переводов от заказчика (/transfer) + transfer service
+
+- `services/transfer_service.py`: `TransferService(sheets_client, settings)` — запись переводов на лист «Переводы»
+  - `record_transfer(spreadsheet_id, amount, payment_method, purpose, notes)` → `float | None` (баланс)
+  - Формула остатка (колонка E): `=SUM($B$2:B{N})-SUMIFS('Расходы'!D:D,'Расходы'!A:A,"<="&A{N})`
+  - Динамическое вычисление номера строки через `get_values("Переводы!A:A")`
+  - После записи читает обратно вычисленное значение формулы для показа баланса
+- `bot/states/transfer.py`: добавлен `waiting_confirmation` в `TransferStates`
+- `bot/handlers/transfers.py`: Router с FSM-флоу:
+  - `/transfer` + кнопка «💸 Перевод» → проверка active_project → показ объекта + запрос суммы
+  - `waiting_amount` → парсинг числа, валидация > 0
+  - `waiting_payment_method` → inline-клавиатура (СБП / Наличные / Карта)
+  - `waiting_purpose` → inline-клавиатура (Аванс / Материалы / Работа / Другое)
+  - `waiting_confirmation` → сводка (сумма, способ, назначение, объект) + да/нет
+  - Подтверждение → `transfer_service.record_transfer()` → «✅ Перевод записан: ... Остаток: ...»
+  - Отмена → сброс FSM
+- `bot/handlers/utils.py`: вынесена `parse_positive_amount()` из expenses.py для шаринга с transfers
+- `di/providers.py`: `transfer_service = provide(TransferService)` в ServiceProvider
+- `bot/handlers/__init__.py` + `bot/main.py`: `transfers_router` перед `expenses_router`
+- `tests/test_handlers/conftest.py`: мок `TransferService`, фикстура `transfer_service`, `transfers_router` в dp
+- `tests/test_handlers/test_transfers.py`: 10 тестов
+  - Happy: /transfer → объект показан, запрос суммы
+  - Happy: FSM-флоу amount → method → purpose → confirmation preview
+  - Happy: confirm → record_transfer вызван с правильными аргументами, успешное сообщение с балансом
+  - Happy: cancel → service не вызван, «перевод отменён»
+  - Corner: невалидная сумма ('abc') → переспрос → валидная → продолжение
+  - Corner: отрицательная сумма → переспрос
+  - Corner: /transfer без активного объекта → предложение /objects
+  - Corner: кнопка «💸 Перевод» → начало флоу
+  - Error: ошибка Sheets API → «Не удалось записать перевод», FSM очищен
+  - Corner: balance=None → сообщение без строки «Остаток»
+- `make format && make lint && make test` — all green (258 passed, 1 pre-existing failure in test_llm_agents)
+- **Status: done**

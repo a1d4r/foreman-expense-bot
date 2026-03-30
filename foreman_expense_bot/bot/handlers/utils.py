@@ -1,8 +1,16 @@
 """Shared utilities for bot handlers."""
 
+import uuid
+
 from decimal import Decimal, InvalidOperation
 
 from aiogram.fsm.context import FSMContext
+from aiogram.types import Message
+
+from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
+from foreman_expense_bot.models.project import Project
+from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.types import ProjectId
 
 
 async def clear_fsm_keep_project(state: FSMContext) -> None:
@@ -12,6 +20,43 @@ async def clear_fsm_keep_project(state: FSMContext) -> None:
     await state.clear()
     if active_project_id is not None:
         await state.update_data(active_project_id=active_project_id)
+
+
+async def resolve_active_project(
+    message: Message, state: FSMContext, project_repo: ProjectRepo
+) -> Project | None:
+    """Resolve the active project from FSM data. Returns None and replies on failure."""
+    data = await state.get_data()
+    active_project_id = data.get("active_project_id")
+    if not active_project_id:
+        await message.answer("Сначала выберите объект: /objects", reply_markup=get_main_menu())
+        return None
+
+    try:
+        project_id = ProjectId(uuid.UUID(active_project_id))
+    except ValueError:
+        await message.answer(
+            "Некорректный идентификатор объекта. Выберите другой: /objects",
+            reply_markup=get_main_menu(),
+        )
+        return None
+
+    project = await project_repo.get_by_id(project_id)
+    if project is None:
+        await message.answer(
+            "Активный объект не найден. Выберите другой: /objects", reply_markup=get_main_menu()
+        )
+    return project
+
+
+def parse_positive_amount(text: str) -> float | None:
+    """Parse a positive numeric amount from user input. Returns None on failure."""
+    raw = text.replace(" ", "").replace(",", ".")
+    try:
+        amount = float(raw)
+    except ValueError:
+        return None
+    return amount if amount > 0 else None
 
 
 def format_amount(raw: object) -> str:

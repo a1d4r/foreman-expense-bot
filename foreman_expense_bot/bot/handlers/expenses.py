@@ -3,7 +3,6 @@
 from typing import Any
 
 import io
-import uuid
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -12,7 +11,12 @@ from dishka import FromDishka
 from loguru import logger
 from pydantic_ai import BinaryContent
 
-from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project, format_amount
+from foreman_expense_bot.bot.handlers.utils import (
+    clear_fsm_keep_project,
+    format_amount,
+    parse_positive_amount,
+    resolve_active_project,
+)
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback, get_confirm_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import (
     BTN_BALANCE,
@@ -28,7 +32,6 @@ from foreman_expense_bot.services.expense_service import ExpenseService
 from foreman_expense_bot.services.llm.agents import receipt_agent, text_expense_agent
 from foreman_expense_bot.services.llm.model_factory import LLMModels
 from foreman_expense_bot.services.llm.schemas import ReceiptResult, TextExpenseResult
-from foreman_expense_bot.types import ProjectId
 
 router = Router(name="expenses")
 
@@ -38,16 +41,6 @@ MENU_BUTTONS = frozenset({BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS})
 # ------------------------------------------------------------------
 # Shared helpers
 # ------------------------------------------------------------------
-
-
-def _parse_positive_amount(text: str) -> float | None:
-    """Parse a positive numeric amount from user input. Returns None on failure."""
-    raw = text.replace(" ", "").replace(",", ".")
-    try:
-        amount = float(raw)
-    except ValueError:
-        return None
-    return amount if amount > 0 else None
 
 
 def _build_text_confirmation(result: TextExpenseResult, address: str) -> str:
@@ -127,7 +120,7 @@ async def handle_amount_input(message: Message, state: FSMContext) -> None:
         await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu())
         return
 
-    amount = _parse_positive_amount(text)
+    amount = parse_positive_amount(text)
     if amount is None:
         await message.answer("Введите корректную сумму (число больше 0):")
         return
@@ -163,7 +156,7 @@ async def handle_receipt_amount_input(message: Message, state: FSMContext) -> No
         await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu())
         return
 
-    amount = _parse_positive_amount(text)
+    amount = parse_positive_amount(text)
     if amount is None:
         await message.answer("Введите корректную сумму (число больше 0):")
         return
@@ -365,7 +358,7 @@ async def handle_expense_photo(
     llm_models: FromDishka[LLMModels],
 ) -> None:
     """Receive a compressed photo and parse it as a receipt."""
-    project = await _resolve_active_project(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo)
     if project is None:
         return
     photo = message.photo[-1]  # type: ignore[index]
@@ -380,7 +373,7 @@ async def handle_expense_image_document(
     llm_models: FromDishka[LLMModels],
 ) -> None:
     """Receive an image sent as uncompressed file and parse it as a receipt."""
-    project = await _resolve_active_project(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo)
     if project is None:
         return
     # F.document + mime_type filter guarantee both are present
@@ -394,35 +387,13 @@ async def handle_expense_image_document(
 # ------------------------------------------------------------------
 
 
-async def _resolve_active_project(
+async def _clear_stale_and_resolve(
     message: Message, state: FSMContext, project_repo: ProjectRepo
 ) -> Project | None:
-    """Resolve the active project from FSM data. Returns None and replies on failure."""
-    # Clear stale FSM state from abandoned flows
+    """Clear stale FSM state from abandoned flows, then resolve active project."""
     if await state.get_state() is not None:
         await clear_fsm_keep_project(state)
-
-    data = await state.get_data()
-    active_project_id = data.get("active_project_id")
-    if not active_project_id:
-        await message.answer("Сначала выберите объект: /objects", reply_markup=get_main_menu())
-        return None
-
-    try:
-        project_id = ProjectId(uuid.UUID(active_project_id))
-    except ValueError:
-        await message.answer(
-            "Некорректный идентификатор объекта. Выберите другой: /objects",
-            reply_markup=get_main_menu(),
-        )
-        return None
-
-    project = await project_repo.get_by_id(project_id)
-    if project is None:
-        await message.answer(
-            "Активный объект не найден. Выберите другой: /objects", reply_markup=get_main_menu()
-        )
-    return project
+    return await resolve_active_project(message, state, project_repo)
 
 
 @router.message(F.text, ~F.text.startswith("/"))
@@ -443,7 +414,7 @@ async def handle_expense_text(
     if not text or text in MENU_BUTTONS:
         return
 
-    project = await _resolve_active_project(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo)
     if project is None:
         return
 

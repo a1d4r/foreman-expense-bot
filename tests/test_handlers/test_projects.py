@@ -3,39 +3,19 @@
 from unittest.mock import AsyncMock
 
 from aiogram import Dispatcher
-from aiogram.methods import SendMessage
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
 from foreman_expense_bot.bot.states.project import CreateProjectStates
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     HELPER_ID,
+    get_all_send_messages,
+    get_last_send_message,
     make_callback_update,
     make_message_update,
     make_project,
     make_user,
 )
-
-
-def _get_sent_texts(bot: AsyncMock) -> list[str]:
-    """Extract all SendMessage texts from bot calls."""
-    texts: list[str] = []
-    for call in bot.call_args_list:
-        method = call.args[0]
-        if isinstance(method, SendMessage):
-            texts.append(method.text)
-    return texts
-
-
-def _get_last_send_message(bot: AsyncMock) -> SendMessage:
-    """Extract the last SendMessage from bot calls."""
-    for call in reversed(bot.call_args_list):
-        method = call.args[0]
-        if isinstance(method, SendMessage):
-            return method
-    msg = "No SendMessage found"
-    raise AssertionError(msg)
-
 
 # ------------------------------------------------------------------
 # Happy path: full flow (address + client name + client email)
@@ -51,19 +31,19 @@ async def test_new_full_flow(dp: Dispatcher, bot: AsyncMock, project_service: As
 
     # Step 1: /new
     await dp.feed_update(bot, make_message_update("/new", user))
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("адрес" in t.lower() for t in texts)
 
     # Step 2: address
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("пр. Мира, 42", user))
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("имя заказчика" in t.lower() for t in texts)
 
     # Step 3: client name
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("Иванов И.И.", user))
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("email" in t.lower() for t in texts)
 
     # Step 4: client email
@@ -76,7 +56,7 @@ async def test_new_full_flow(dp: Dispatcher, bot: AsyncMock, project_service: As
     )
 
     # Verify success message
-    msg = _get_last_send_message(bot)
+    msg = get_last_send_message(bot)
     assert "создан" in msg.text
     assert "пр. Мира, 42" in msg.text
     assert "ivanov@mail.ru" in msg.text
@@ -121,7 +101,7 @@ async def test_new_skip_all_optional(
         address="ул. Пушкина, 5", client_name=None, client_email=None
     )
 
-    msg = _get_last_send_message(bot)
+    msg = get_last_send_message(bot)
     assert "создан" in msg.text
     assert "ул. Пушкина, 5" in msg.text
 
@@ -148,7 +128,7 @@ async def test_new_resets_existing_fsm(dp: Dispatcher, bot: AsyncMock) -> None:
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("/new", user))
 
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("адрес" in t.lower() for t in texts)
 
     # Old FSM data should be cleared
@@ -172,7 +152,7 @@ async def test_new_blocked_for_helper(
     user = make_user(HELPER_ID)
     await dp.feed_update(bot, make_message_update("/new", user))
 
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("прораб" in t.lower() for t in texts)
 
     project_service.create_project.assert_not_awaited()
@@ -200,7 +180,7 @@ async def test_new_service_error_shows_message(
     bot.reset_mock()
     await dp.feed_update(bot, make_callback_update(skip_data, user))
 
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("не удалось" in t.lower() for t in texts)
 
     # FSM should be cleared
@@ -229,7 +209,7 @@ async def test_new_invalid_email_rejected(
     bot.reset_mock()
     await dp.feed_update(bot, make_message_update("not-an-email", user))
 
-    texts = _get_sent_texts(bot)
+    texts = [m.text for m in get_all_send_messages(bot)]
     assert any("некорректный" in t.lower() for t in texts)
 
     # Still in email state — service not called
