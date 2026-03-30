@@ -13,7 +13,7 @@ import pytest_asyncio
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import CallbackQuery, Chat, Message, Update, User
+from aiogram.types import CallbackQuery, Chat, Message, PhotoSize, Update, User
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
@@ -31,6 +31,7 @@ from foreman_expense_bot.services.expense_service import ExpenseService
 from foreman_expense_bot.services.llm.model_factory import LLMModels
 from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.services.sheets.client import SheetsClient
+from foreman_expense_bot.services.storage.drive import DriveClient
 from foreman_expense_bot.types import TelegramId
 
 if TYPE_CHECKING:
@@ -64,6 +65,10 @@ class MockProvider(Provider):
     @provide(scope=Scope.APP)
     def expense_service(self) -> ExpenseService:
         return AsyncMock(spec=ExpenseService)
+
+    @provide(scope=Scope.APP)
+    def drive_client(self) -> DriveClient:
+        return AsyncMock(spec=DriveClient)
 
     @provide(scope=Scope.APP)
     def llm_models(self) -> LLMModels:
@@ -100,6 +105,11 @@ async def sheets_client(container: AsyncContainer) -> AsyncMock:
 @pytest_asyncio.fixture
 async def expense_service(container: AsyncContainer) -> AsyncMock:
     return await container.get(ExpenseService)  # type: ignore[no-any-return]
+
+
+@pytest_asyncio.fixture
+async def drive_client(container: AsyncContainer) -> AsyncMock:
+    return await container.get(DriveClient)  # type: ignore[no-any-return]
 
 
 @pytest_asyncio.fixture
@@ -196,3 +206,22 @@ def make_project(
         receipts_folder_id=f"receipts_{uuid.uuid4().hex[:8]}",
         status=ProjectStatus.active,
     )
+
+
+def make_photo_update(user: User | None = None) -> tuple[Update, PhotoSize]:
+    """Create an Update with a photo message. Returns (Update, PhotoSize)."""
+    uid = next(_update_id)
+    if user is None:
+        user = make_user()
+    chat = Chat(id=user.id, type="private")
+    photo = PhotoSize(
+        file_id=f"photo_file_id_{uid}",
+        file_unique_id=f"photo_unique_{uid}",
+        width=1280,
+        height=960,
+        file_size=150_000,
+    )
+    message = Message(
+        message_id=uid, date=datetime.now(tz=UTC), chat=chat, from_user=user, photo=[photo]
+    )
+    return Update(update_id=uid, message=message), photo

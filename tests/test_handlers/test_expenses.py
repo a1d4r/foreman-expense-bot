@@ -1,7 +1,9 @@
 """Tests for expense recording handlers."""
 
+import io
 import uuid
 
+from datetime import date
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -13,11 +15,12 @@ from aiogram.methods import SendMessage
 from aiogram.types import User
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
-from foreman_expense_bot.services.llm.schemas import TextExpenseResult
+from foreman_expense_bot.services.llm.schemas import ReceiptItem, ReceiptResult, TextExpenseResult
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     make_callback_update,
     make_message_update,
+    make_photo_update,
     make_project,
     make_user,
 )
@@ -363,3 +366,237 @@ async def test_amount_input_negative_or_zero(
 
     last_msg = _get_last_send_message(bot)
     assert "корректную" in last_msg.text.lower() or "больше 0" in last_msg.text.lower()
+
+
+# ==================================================================
+# Photo receipt expense tests
+# ==================================================================
+
+SAMPLE_RECEIPT = ReceiptResult(
+    store="Леруа Мерлен",
+    description="Леруа Мерлен - сантехника",
+    date=date(2026, 3, 15),
+    total=15230,
+    category="Материалы",
+    items=[
+        ReceiptItem(name="Смеситель", quantity=1, unit_price=8990, total_price=8990),
+        ReceiptItem(name="Шланг гибкий", quantity=2, unit_price=3120, total_price=6240),
+    ],
+    confidence=92,
+)
+
+FAKE_PHOTO_BYTES = b"\xff\xd8\xff\xe0fake-jpeg-data"
+
+
+def _mock_bot_download(data: bytes = FAKE_PHOTO_BYTES) -> AsyncMock:
+    """Create a mock for bot.download that writes to the destination BytesIO."""
+
+    async def _download(  # noqa: RUF029
+        file: object, destination: io.BytesIO | None = None, **_: object
+    ) -> io.BytesIO:
+        if destination is not None:
+            destination.write(data)
+            return destination
+        return io.BytesIO(data)
+
+    return AsyncMock(side_effect=_download)
+
+
+async def _send_photo(dp: Dispatcher, bot: AsyncMock, user: User, parsed: ReceiptResult) -> None:
+    """Send a photo update with mocked LLM agent and bot.download."""
+    mock_result = AsyncMock()
+    mock_result.output = parsed
+
+    update, _photo = make_photo_update(user)
+    bot.download = _mock_bot_download()
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
+        mock_agent.run = AsyncMock(return_value=mock_result)
+        await dp.feed_update(bot, update)
+
+
+# ------------------------------------------------------------------
+# Happy path: photo → receipt parsed and confirmed
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_happy_path(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """Photo → LLM receipt parse → confirmation → Drive + Sheets write."""
+    await _send_photo(dp, bot, user, SAMPLE_RECEIPT)
+
+    msgs = _get_all_send_messages(bot)
+    assert any("Распознаю чек" in m.text for m in msgs)
+    confirm_msg = msgs[-1]
+    assert "Леруа Мерлен" in confirm_msg.text
+    assert "15230" in confirm_msg.text or "15 230" in confirm_msg.text
+    assert "Материалы" in confirm_msg.text
+    assert "Смеситель" in confirm_msg.text
+    assert "Шланг гибкий" in confirm_msg.text
+    assert confirm_msg.reply_markup is not None
+    # No warning for confidence >= 80
+    assert "⚠️" not in confirm_msg.text
+
+    # Confirm
+    bot.reset_mock()
+    bot.download = _mock_bot_download()
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_receipt_expense.assert_awaited_once()
+    kwargs = expense_service.record_receipt_expense.call_args.kwargs
+    assert kwargs["spreadsheet_id"] == project.spreadsheet_id
+    assert kwargs["result"].description == "Леруа Мерлен - сантехника"
+    assert kwargs["result"].total == 15230
+    assert kwargs["photo_bytes"] == FAKE_PHOTO_BYTES
+    assert kwargs["mime_type"] == "image/jpeg"
+    assert kwargs["receipts_folder_id"] == project.receipts_folder_id
+    assert kwargs["recorder_name"] == "Test"
+    assert "Расход записан" in _get_last_send_message(bot).text
+
+
+# ------------------------------------------------------------------
+# Corner: confidence < 80 → warning in confirmation
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_low_confidence(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """Low confidence → warning '⚠️ Проверьте данные' in confirmation."""
+    low_conf = SAMPLE_RECEIPT.model_copy(update={"confidence": 65})
+    await _send_photo(dp, bot, user, low_conf)
+
+    confirm_msg = _get_last_send_message(bot)
+    assert "⚠️" in confirm_msg.text
+    assert "65%" in confirm_msg.text
+
+
+# ------------------------------------------------------------------
+# Corner: total is None → ask for amount → confirm
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_no_total(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """Receipt with no total → ask user for amount → confirm."""
+    no_total = SAMPLE_RECEIPT.model_copy(update={"total": None})
+    await _send_photo(dp, bot, user, no_total)
+
+    last_msg = _get_last_send_message(bot)
+    assert "сумму" in last_msg.text.lower()
+
+    # User enters amount
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update("15230", user))
+
+    confirm_msg = _get_last_send_message(bot)
+    assert "15230" in confirm_msg.text or "15 230" in confirm_msg.text
+    assert "Леруа Мерлен" in confirm_msg.text
+    assert confirm_msg.reply_markup is not None
+
+    # Confirm
+    bot.reset_mock()
+    bot.download = _mock_bot_download()
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_receipt_expense.assert_awaited_once()
+    assert expense_service.record_receipt_expense.call_args.kwargs["result"].total == 15230
+
+
+# ------------------------------------------------------------------
+# Error: photo download failure
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_download_error(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """Photo download error → user-friendly error message."""
+    update, _photo = make_photo_update(user)
+    bot.download = AsyncMock(side_effect=RuntimeError("Network error"))
+
+    await dp.feed_update(bot, update)
+
+    last_msg = _get_last_send_message(bot)
+    assert "не удалось" in last_msg.text.lower() or "загрузить" in last_msg.text.lower()
+
+
+# ------------------------------------------------------------------
+# Error: LLM vision failure
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_llm_error(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """LLM vision error → user-friendly error message."""
+    update, _photo = make_photo_update(user)
+    bot.download = _mock_bot_download()
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
+        mock_agent.run = AsyncMock(side_effect=RuntimeError("Vision model timeout"))
+        await dp.feed_update(bot, update)
+
+    last_msg = _get_last_send_message(bot)
+    assert "не удалось" in last_msg.text.lower() or "распознать" in last_msg.text.lower()
+
+
+# ------------------------------------------------------------------
+# Cancel receipt expense
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_cancel(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """User cancels receipt expense → no write."""
+    await _send_photo(dp, bot, user, SAMPLE_RECEIPT)
+
+    # Cancel
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="no").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_receipt_expense.assert_not_awaited()
+    assert "отменён" in _get_last_send_message(bot).text.lower()
+
+    # FSM should be cleared but active_project_id preserved
+    fsm_data = await fsm_with_project.get_data()
+    assert fsm_data.get("active_project_id") == str(project.id)
+    assert "receipt_description" not in fsm_data
+
+
+# ------------------------------------------------------------------
+# No active project → suggest /objects
+# ------------------------------------------------------------------
+
+
+async def test_photo_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
+    """Photo without active project → suggest /objects."""
+    update, _photo = make_photo_update(user)
+    bot.download = _mock_bot_download()
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
+        await dp.feed_update(bot, update)
+        mock_agent.run.assert_not_called()
+
+    assert "/objects" in _get_last_send_message(bot).text

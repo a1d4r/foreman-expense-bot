@@ -1,7 +1,8 @@
-"""Handlers for recording expenses: text message parsing, amount clarification, confirmation."""
+"""Handlers for recording expenses: text message parsing, photo receipt, confirmation."""
 
 from typing import Any
 
+import io
 import uuid
 
 from aiogram import F, Router
@@ -9,6 +10,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from dishka import FromDishka
 from loguru import logger
+from pydantic_ai import BinaryContent
 
 from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project, format_amount
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback, get_confirm_keyboard
@@ -23,9 +25,9 @@ from foreman_expense_bot.bot.states.expense import ExpenseStates
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.expense_service import ExpenseService
-from foreman_expense_bot.services.llm.agents import text_expense_agent
+from foreman_expense_bot.services.llm.agents import receipt_agent, text_expense_agent
 from foreman_expense_bot.services.llm.model_factory import LLMModels
-from foreman_expense_bot.services.llm.schemas import TextExpenseResult
+from foreman_expense_bot.services.llm.schemas import ReceiptResult, TextExpenseResult
 from foreman_expense_bot.types import ProjectId
 
 router = Router(name="expenses")
@@ -33,21 +35,70 @@ router = Router(name="expenses")
 MENU_BUTTONS = frozenset({BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS})
 
 
-def _build_confirmation_text(
-    description: str, amount: float, category: str, address: str, notes: str
-) -> str:
+# ------------------------------------------------------------------
+# Shared helpers
+# ------------------------------------------------------------------
+
+
+def _parse_positive_amount(text: str) -> float | None:
+    """Parse a positive numeric amount from user input. Returns None on failure."""
+    raw = text.replace(" ", "").replace(",", ".")
+    try:
+        amount = float(raw)
+    except ValueError:
+        return None
+    return amount if amount > 0 else None
+
+
+def _build_text_confirmation(result: TextExpenseResult, address: str) -> str:
     lines = [
         "Расход распознан:",
         "",
-        f"<b>Описание:</b> {description}",
-        f"<b>Сумма:</b> {format_amount(amount)}",
-        f"<b>Категория:</b> {category}",
+        f"<b>Описание:</b> {result.description}",
+        f"<b>Сумма:</b> {format_amount(result.amount)}",
+        f"<b>Категория:</b> {result.category}",
         f"<b>Объект:</b> {address}",
     ]
-    if notes:
-        lines.append(f"<b>Примечание:</b> {notes}")
+    if result.notes:
+        lines.append(f"<b>Примечание:</b> {result.notes}")
     lines.extend(("", "Записать?"))
     return "\n".join(lines)
+
+
+def _build_receipt_confirmation(result: ReceiptResult, address: str) -> str:
+    lines = ["Чек распознан:", ""]
+    if result.store:
+        lines.append(f"<b>Магазин:</b> {result.store}")
+    lines.append(f"<b>Описание:</b> {result.description}")
+    if result.total is not None:
+        lines.append(f"<b>Сумма:</b> {format_amount(result.total)}")
+    lines.extend((f"<b>Категория:</b> {result.category}", f"<b>Объект:</b> {address}"))
+
+    if result.items:
+        lines.extend(("", "<b>Позиции:</b>"))
+        for item in result.items:
+            entry = f"  · {item.name}"
+            if item.quantity is not None and item.quantity != 1:
+                entry += f" x{item.quantity:g}"
+            if item.total_price is not None:
+                entry += f" — {format_amount(item.total_price)}"
+            lines.append(entry)
+
+    if result.confidence < 80:
+        lines.extend(("", f"⚠️ Проверьте данные (уверенность: {result.confidence}%)"))
+
+    lines.extend(("", "Записать?"))
+    return "\n".join(lines)
+
+
+async def _cancel_expense(callback: CallbackQuery, state: FSMContext) -> None:
+    """Shared cancel logic for both text and receipt expenses."""
+    await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
+    await clear_fsm_keep_project(state)
+    await callback.message.answer(  # type: ignore[union-attr]
+        "Расход отменён.", reply_markup=get_main_menu()
+    )
 
 
 # ------------------------------------------------------------------
@@ -76,33 +127,63 @@ async def handle_amount_input(message: Message, state: FSMContext) -> None:
         await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu())
         return
 
-    raw = text.replace(" ", "").replace(",", ".")
-    try:
-        amount = float(raw)
-        if amount <= 0:
-            raise ValueError  # noqa: TRY301
-    except ValueError:
+    amount = _parse_positive_amount(text)
+    if amount is None:
         await message.answer("Введите корректную сумму (число больше 0):")
         return
 
     data = await state.get_data()
+    result = TextExpenseResult(
+        description=data["expense_description"],
+        amount=amount,
+        category=data["expense_category"],
+        notes=data.get("expense_notes", ""),
+    )
+
     await state.update_data(expense_amount=amount)
     await state.set_state(ExpenseStates.waiting_confirmation)
 
     await message.answer(
-        _build_confirmation_text(
-            data["expense_description"],
-            amount,
-            data["expense_category"],
-            data["expense_project_address"],
-            data.get("expense_notes", ""),
-        ),
+        _build_text_confirmation(result, data["expense_project_address"]),
         reply_markup=get_confirm_keyboard(),
     )
 
 
 # ------------------------------------------------------------------
-# Confirmation / cancellation — BEFORE catch-all
+# Receipt amount clarification (waiting_receipt_amount)
+# ------------------------------------------------------------------
+
+
+@router.message(ExpenseStates.waiting_receipt_amount, F.text)
+async def handle_receipt_amount_input(message: Message, state: FSMContext) -> None:
+    """Receive the total when LLM couldn't parse it from the receipt."""
+    text = (message.text or "").strip()
+    if text in MENU_BUTTONS:
+        await clear_fsm_keep_project(state)
+        await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu())
+        return
+
+    amount = _parse_positive_amount(text)
+    if amount is None:
+        await message.answer("Введите корректную сумму (число больше 0):")
+        return
+
+    data = await state.get_data()
+    receipt_data = _receipt_data_from_fsm(data)
+    receipt_data["total"] = amount
+    result = ReceiptResult(**receipt_data)
+
+    await state.update_data(receipt_total=amount)
+    await state.set_state(ExpenseStates.waiting_receipt_confirmation)
+
+    await message.answer(
+        _build_receipt_confirmation(result, data["expense_project_address"]),
+        reply_markup=get_confirm_keyboard(),
+    )
+
+
+# ------------------------------------------------------------------
+# Confirmation / cancellation — text expense
 # ------------------------------------------------------------------
 
 
@@ -152,12 +233,130 @@ async def handle_expense_confirm(
     ExpenseStates.waiting_confirmation, ConfirmCallback.filter(F.action == "no")
 )
 async def handle_expense_cancel(callback: CallbackQuery, state: FSMContext) -> None:
-    """Cancel the expense recording."""
+    """Cancel the text expense recording."""
+    await _cancel_expense(callback, state)
+
+
+# ------------------------------------------------------------------
+# Confirmation / cancellation — receipt expense
+# ------------------------------------------------------------------
+
+
+@router.callback_query(
+    ExpenseStates.waiting_receipt_confirmation, ConfirmCallback.filter(F.action == "yes")
+)
+async def handle_receipt_confirm(
+    callback: CallbackQuery, state: FSMContext, expense_service: FromDishka[ExpenseService]
+) -> None:
+    """Confirm receipt expense: re-download photo, upload to Drive, write to Sheets."""
     await callback.answer()
+    data = await state.get_data()
+
+    result = ReceiptResult(**_receipt_data_from_fsm(data))
+    recorder_name = callback.from_user.full_name
+
     await callback.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
+
+    try:
+        # Re-download photo from Telegram using stored file_id.
+        # Telegram file_ids are long-lived, so this works even with delayed confirmation.
+        bot = callback.bot
+        bio = io.BytesIO()
+        await bot.download(data["receipt_file_id"], destination=bio)  # type: ignore[union-attr]
+        photo_bytes = bio.getvalue()
+
+        await expense_service.record_receipt_expense(
+            spreadsheet_id=data["expense_spreadsheet_id"],
+            result=result,
+            photo_bytes=photo_bytes,
+            mime_type="image/jpeg",
+            receipts_folder_id=data["expense_receipts_folder_id"],
+            recorder_name=recorder_name,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to record receipt expense")
+        await clear_fsm_keep_project(state)
+        await callback.message.answer(  # type: ignore[union-attr]
+            "Не удалось записать расход в таблицу. Попробуйте ещё раз.",
+            reply_markup=get_main_menu(),
+        )
+        return
+
     await clear_fsm_keep_project(state)
+    amount_str = format_amount(result.total) if result.total is not None else "—"
     await callback.message.answer(  # type: ignore[union-attr]
-        "Расход отменён.", reply_markup=get_main_menu()
+        f"✅ Расход записан: {result.description} — {amount_str}", reply_markup=get_main_menu()
+    )
+
+
+@router.callback_query(
+    ExpenseStates.waiting_receipt_confirmation, ConfirmCallback.filter(F.action == "no")
+)
+async def handle_receipt_cancel(callback: CallbackQuery, state: FSMContext) -> None:
+    """Cancel the receipt expense recording."""
+    await _cancel_expense(callback, state)
+
+
+# ------------------------------------------------------------------
+# Photo → receipt expense (catch-all for photos)
+# ------------------------------------------------------------------
+
+
+@router.message(F.photo)
+async def handle_expense_photo(
+    message: Message,
+    state: FSMContext,
+    project_repo: FromDishka[ProjectRepo],
+    llm_models: FromDishka[LLMModels],
+) -> None:
+    """Receive a photo and parse it as a receipt via vision LLM."""
+    project = await _resolve_active_project(message, state, project_repo)
+    if project is None:
+        return
+
+    # Download the largest photo resolution
+    photo = message.photo[-1]  # type: ignore[index]
+    try:
+        bio = io.BytesIO()
+        await message.bot.download(photo, destination=bio)  # type: ignore[union-attr]
+        photo_bytes = bio.getvalue()
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to download photo from Telegram")
+        await message.answer(
+            "Не удалось загрузить фото. Попробуйте ещё раз.", reply_markup=get_main_menu()
+        )
+        return
+
+    await message.answer("Распознаю чек… ⏳")
+
+    try:
+        llm_result = await receipt_agent.run(
+            [BinaryContent(data=photo_bytes, media_type="image/jpeg")], model=llm_models.vision
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("LLM receipt recognition failed")
+        await message.answer(
+            "Не удалось распознать чек. Попробуйте ещё раз или введите расход текстом.",
+            reply_markup=get_main_menu(),
+        )
+        return
+
+    parsed = llm_result.output
+    receipt_fsm_data = _build_receipt_fsm_data(parsed, project, photo.file_id)
+
+    if parsed.total is None:
+        await state.set_state(ExpenseStates.waiting_receipt_amount)
+        await state.update_data(**receipt_fsm_data)
+        await message.answer(
+            f"Чек распознан: <b>{parsed.description}</b> ({parsed.category})\n\n"
+            "Не удалось определить сумму. Введите сумму в рублях:"
+        )
+        return
+
+    await state.set_state(ExpenseStates.waiting_receipt_confirmation)
+    await state.update_data(**receipt_fsm_data)
+    await message.answer(
+        _build_receipt_confirmation(parsed, project.address), reply_markup=get_confirm_keyboard()
     )
 
 
@@ -253,8 +452,44 @@ async def handle_expense_text(
     await state.set_state(ExpenseStates.waiting_confirmation)
     await state.update_data(**expense_data)
     await message.answer(
-        _build_confirmation_text(
-            parsed.description, parsed.amount, parsed.category, project.address, parsed.notes
-        ),
-        reply_markup=get_confirm_keyboard(),
+        _build_text_confirmation(parsed, project.address), reply_markup=get_confirm_keyboard()
     )
+
+
+# ------------------------------------------------------------------
+# Helpers for receipt FSM data serialization
+# ------------------------------------------------------------------
+
+
+def _build_receipt_fsm_data(
+    result: ReceiptResult, project: Project, file_id: str
+) -> dict[str, Any]:
+    """Serialize ReceiptResult + project info into FSM-storable dict.
+
+    Items are stored as dicts via model_dump(); Pydantic coerces them
+    back to ReceiptItem when constructing ReceiptResult from FSM data.
+    """
+    return {
+        "receipt_file_id": file_id,
+        "receipt_store": result.store,
+        "receipt_description": result.description,
+        "receipt_total": result.total,
+        "receipt_category": result.category,
+        "receipt_items": [item.model_dump() for item in result.items],
+        "receipt_confidence": result.confidence,
+        "expense_project_address": project.address,
+        "expense_spreadsheet_id": project.spreadsheet_id,
+        "expense_receipts_folder_id": project.receipts_folder_id,
+    }
+
+
+def _receipt_data_from_fsm(data: dict[str, Any]) -> dict[str, Any]:
+    """Deserialize FSM data back into kwargs for ReceiptResult()."""
+    return {
+        "store": data.get("receipt_store"),
+        "description": data["receipt_description"],
+        "total": data.get("receipt_total"),
+        "category": data["receipt_category"],
+        "items": data.get("receipt_items", []),
+        "confidence": data["receipt_confidence"],
+    }

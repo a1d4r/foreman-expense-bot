@@ -8,3 +8,5 @@ class ExpenseStates(StatesGroup):
 
     waiting_amount = State()
     waiting_confirmation = State()
+    waiting_receipt_amount = State()
+    waiting_receipt_confirmation = State()

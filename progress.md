@@ -498,3 +498,27 @@ Each entry: date, task ID, agent summary, status.
 - Исправлены preexisting lint ошибки: migrations/env.py (TC002, INP001), scripts/test_llm.py (BLE001)
 - `make format && make lint && make test` — all green (230 tests passed)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-022: Фиксация расхода по фото чека
+
+- `bot/states/expense.py`: добавлены `waiting_receipt_amount`, `waiting_receipt_confirmation`
+- `services/expense_service.py`: добавлен `DriveClient` в конструктор (dishka auto-wire)
+  - `record_receipt_expense()`: upload photo → Drive, write row → Sheets с `=HYPERLINK("url";"Чек")`
+  - Filename: `YYYY-MM-DD_Description_Amount.jpg` (санитизация для filename)
+  - Notes: позиции чека через `_format_items_note()` + предупреждение при confidence < 80
+  - Дата: всегда текущая (дата добавления, не из чека)
+- `bot/handlers/expenses.py`: 5 новых хендлеров:
+  - `handle_expense_photo`: catch-all `F.photo` → download → `receipt_agent` с `BinaryContent` → подтверждение
+  - `handle_receipt_amount_input`: ручной ввод суммы если LLM не распознал total
+  - `handle_receipt_confirm`: re-download photo → `expense_service.record_receipt_expense()`
+  - `handle_receipt_cancel`: отмена, очистка FSM
+  - `_build_receipt_confirmation_text()`: магазин, описание, сумма, категория, позиции, confidence warning
+  - FSM serialization: `_build_receipt_fsm_data()` / `_receipt_data_from_fsm()` для ReceiptResult ↔ dict
+- `tests/test_handlers/conftest.py`: добавлен `DriveClient` мок, `make_photo_update()` хелпер
+- `tests/test_services/test_expense_service.py`: +4 теста record_receipt_expense (happy, low confidence, no items, drive error)
+- `tests/test_handlers/test_expenses.py`: +7 тестов photo receipt (happy path, low confidence, no total, download error, LLM error, cancel, no active project)
+  - `_mock_bot_download()` — side_effect mock для `bot.download` с записью в destination BytesIO
+- `make format && make lint && make test` — all green (247 tests passed)
+- **Status: done**
