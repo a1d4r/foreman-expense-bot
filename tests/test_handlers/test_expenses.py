@@ -17,8 +17,10 @@ from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
 from foreman_expense_bot.services.llm.schemas import ReceiptItem, ReceiptResult, TextExpenseResult
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
+    HELPER_ID,
     get_all_send_messages,
     get_last_send_message,
+    get_single_send_message,
     make_callback_update,
     make_image_document_update,
     make_message_update,
@@ -648,3 +650,55 @@ async def test_image_document_non_image_ignored(
     with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
         await dp.feed_update(bot, update)
         mock_agent.run.assert_not_called()
+
+
+# ==================================================================
+# Helper role: expense recording
+# ==================================================================
+
+
+async def test_helper_expense_recorded_with_helper_name(
+    dp: Dispatcher, bot: AsyncMock, expense_service: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper records a text expense — recorder_name is helper's full_name, not foreman's."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.get_by_id.return_value = p
+
+    helper_user = User(id=HELPER_ID, is_bot=False, first_name="Иван", last_name="Помощников")
+    state = dp.fsm.get_context(bot, helper_user.id, helper_user.id)
+    await state.update_data(active_project_id=str(p.id))
+
+    parsed = TextExpenseResult(description="Цемент", amount=5000, category="Материалы", notes="")
+    mock_result = AsyncMock()
+    mock_result.output = parsed
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        mock_agent.run = AsyncMock(return_value=mock_result)
+        await dp.feed_update(bot, make_message_update("цемент 5000", helper_user))
+
+    msgs = get_all_send_messages(bot)
+    assert any("Цемент" in m.text for m in msgs)
+
+    # Confirm
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), helper_user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_text_expense.assert_awaited_once()
+    kwargs = expense_service.record_text_expense.call_args.kwargs
+    assert kwargs["recorder_name"] == "Иван Помощников"
+    assert "Расход записан" in get_last_send_message(bot).text
+
+
+async def test_revoked_helper_blocked(
+    dp: Dispatcher, bot: AsyncMock, helper_repo: AsyncMock
+) -> None:
+    """Revoked helper is blocked by auth middleware — expense not processed."""
+    helper_repo.get_active_by_telegram_id.return_value = None
+
+    revoked_user = User(id=HELPER_ID, is_bot=False, first_name="Revoked")
+    update = make_message_update("цемент 5000", revoked_user)
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    assert "нет доступа" in msg.text.lower()

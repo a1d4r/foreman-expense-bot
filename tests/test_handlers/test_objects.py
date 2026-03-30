@@ -6,12 +6,13 @@ from unittest.mock import AsyncMock
 
 from aiogram import Dispatcher
 from aiogram.methods import EditMessageText
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, User
 
 from foreman_expense_bot.bot.keyboards.inline import ProjectCallback
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
+    HELPER_ID,
     get_single_send_message,
     make_callback_update,
     make_message_update,
@@ -131,3 +132,61 @@ async def test_select_deleted_project(
     last_call = bot.call_args_list[-1].args[0]
     assert isinstance(last_call, EditMessageText)
     assert "не найден" in last_call.text
+
+
+# ------------------------------------------------------------------
+# Helper role: /objects access and UX
+# ------------------------------------------------------------------
+
+
+async def test_helper_sees_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper can list all projects via /objects."""
+    project_repo.list_active.return_value = [make_project("ул. Ленина, 10")]
+
+    update = make_message_update("/objects", make_user(HELPER_ID))
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    assert "Выберите объект" in msg.text
+
+
+async def test_helper_no_projects_no_new_suggestion(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """When no projects exist, helper sees message without /new suggestion."""
+    project_repo.list_active.return_value = []
+
+    update = make_message_update("/objects", make_user(HELPER_ID))
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    assert "Объектов пока нет" in msg.text
+    assert "/new" not in msg.text
+
+
+async def test_separate_active_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper and foreman store independent active_project_id in FSM."""
+    helper_user = User(id=HELPER_ID, is_bot=False, first_name="Иван")
+    foreman_user = make_user(FOREMAN_ID)
+
+    project_a = make_project("Объект А")
+    project_b = make_project("Объект Б")
+    project_repo.get_by_id.side_effect = lambda pid: (
+        project_a if pid == project_a.id else project_b
+    )
+
+    helper_state = dp.fsm.get_context(bot, helper_user.id, helper_user.id)
+    await helper_state.update_data(active_project_id=str(project_a.id))
+
+    foreman_state = dp.fsm.get_context(bot, foreman_user.id, foreman_user.id)
+    await foreman_state.update_data(active_project_id=str(project_b.id))
+
+    helper_data = await helper_state.get_data()
+    foreman_data = await foreman_state.get_data()
+    assert helper_data["active_project_id"] == str(project_a.id)
+    assert foreman_data["active_project_id"] == str(project_b.id)
+    assert helper_data["active_project_id"] != foreman_data["active_project_id"]

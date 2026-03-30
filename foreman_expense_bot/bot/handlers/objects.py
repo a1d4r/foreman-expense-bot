@@ -10,6 +10,7 @@ from dishka import FromDishka
 
 from foreman_expense_bot.bot.keyboards.inline import ProjectCallback, get_project_list_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
+from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.types import ProjectId
@@ -24,12 +25,17 @@ router = Router(name="objects")
 
 @router.message(Command("objects"))
 @router.message(F.text == BTN_OBJECTS)
-async def objects_handler(message: Message, project_repo: FromDishka[ProjectRepo]) -> None:
+async def objects_handler(
+    message: Message, project_repo: FromDishka[ProjectRepo], user_role: UserRole
+) -> None:
     """Show active projects as inline buttons for selection."""
     projects = await project_repo.list_active()
 
     if not projects:
-        await message.answer("Объектов пока нет. Создайте первый — /new")
+        if user_role == UserRole.foreman:
+            await message.answer("Объектов пока нет. Создайте первый — /new")
+        else:
+            await message.answer("Объектов пока нет.")
         return
 
     await message.answer("Выберите объект:", reply_markup=get_project_list_keyboard(projects))

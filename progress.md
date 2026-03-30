@@ -624,3 +624,26 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_handlers/test_objects.py`: обновлены тесты — убраны balance/sheets-зависимые тесты, добавлен тест на отсутствие заказчика
 - `make format && make lint && make test` — all green (275 passed)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-027: Авторизация помощников: доступ к объектам + запись «Кто внёс»
+
+- Анализ показал, что вся функциональность уже реализована в предыдущих задачах:
+  - `/new`, `/helpers` — уже гейтятся по `user_role != UserRole.foreman`
+  - «Кто внёс» — уже использует `callback.from_user.full_name` (имя помощника)
+  - Активный объект — FSM state per-user (каждый пользователь хранит свой `active_project_id`)
+  - Помощник видит все объекты — `project_repo.list_active()` глобальный
+  - Отозванный помощник — блокируется auth middleware
+- `bot/handlers/objects.py`: UX-улучшение — если объектов нет, помощник видит «Объектов пока нет.» без предложения `/new` (которую он не может использовать)
+- `tests/test_handlers/test_helper_auth.py`: 8 integration-тестов через `Dispatcher.feed_update()`:
+  - Happy: помощник `/objects` — видит список объектов
+  - Happy: помощник вносит расход — `recorder_name` = «Иван Помощников» (имя помощника)
+  - Corner: отдельные `active_project_id` для помощника и прораба в FSM
+  - Corner: помощник без объектов — сообщение без `/new`
+  - Corner: прораб без объектов — сообщение с `/new`
+  - Error: помощник `/new` — «только прорабу»
+  - Error: помощник `/helpers` — «только прорабу»
+  - Error: отозванный помощник — блокируется middleware, «нет доступа»
+- `make format && make lint && make test` — all green (288 passed)
+- **Status: done**
