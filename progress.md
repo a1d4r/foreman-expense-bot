@@ -647,3 +647,21 @@ Each entry: date, task ID, agent summary, status.
   - Error: отозванный помощник — блокируется middleware, «нет доступа»
 - `make format && make lint && make test` — all green (288 passed)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-023: Фиксация расхода по PDF-документу
+
+- `bot/handlers/expenses.py`: добавлен `handle_expense_pdf_document`
+  - Фильтр: `F.document, F.document.mime_type == "application/pdf"`
+  - Использует тот же `_process_receipt` пайплайн, что и фото/image-document
+  - LLM получает PDF как `BinaryContent(data=pdf_bytes, media_type='application/pdf')`
+  - Полный пайплайн: download → LLM vision → FSM confirmation → Drive upload + Sheets row
+- Без дополнительных зависимостей — PDF обрабатывается LLM напрямую
+- `test_image_document_non_image_ignored`: обновлён — теперь проверяет `text/plain` вместо `application/pdf`
+- `tests/test_handlers/test_expenses.py`: +3 теста
+  - Happy: PDF → receipt parsed → confirm → Drive + Sheets (проверка mime_type=application/pdf)
+  - Corner: PDF без активного проекта → `/objects`
+  - Cancel: отмена PDF-расхода → service не вызван
+- `make format && make lint && make test` — all green (291 passed)
+- **Status: done**

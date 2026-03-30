@@ -94,6 +94,15 @@ async def _cancel_expense(callback: CallbackQuery, state: FSMContext) -> None:
     )
 
 
+async def _clear_stale_and_resolve(
+    message: Message, state: FSMContext, project_repo: ProjectRepo
+) -> Project | None:
+    """Clear stale FSM state from abandoned flows, then resolve active project."""
+    if await state.get_state() is not None:
+        await clear_fsm_keep_project(state)
+    return await resolve_active_project(message, state, project_repo)
+
+
 # ------------------------------------------------------------------
 # "🧾 Расход" button — clear stale state + hint
 # ------------------------------------------------------------------
@@ -256,12 +265,12 @@ async def handle_receipt_confirm(
         bot = callback.bot
         bio = io.BytesIO()
         await bot.download(data["receipt_file_id"], destination=bio)  # type: ignore[union-attr]
-        photo_bytes = bio.getvalue()
+        file_bytes = bio.getvalue()
 
         await expense_service.record_receipt_expense(
             spreadsheet_id=data["expense_spreadsheet_id"],
             result=result,
-            photo_bytes=photo_bytes,
+            file_bytes=file_bytes,
             mime_type=data.get("receipt_mime_type", "image/jpeg"),
             receipts_folder_id=data["expense_receipts_folder_id"],
             recorder_name=recorder_name,
@@ -309,7 +318,7 @@ async def _process_receipt(
     try:
         bio = io.BytesIO()
         await message.bot.download(file_id, destination=bio)  # type: ignore[union-attr]
-        photo_bytes = bio.getvalue()
+        file_bytes = bio.getvalue()
     except Exception:  # noqa: BLE001
         logger.exception("Failed to download file from Telegram")
         await message.answer(
@@ -321,7 +330,7 @@ async def _process_receipt(
 
     try:
         llm_result = await receipt_agent.run(
-            [BinaryContent(data=photo_bytes, media_type=mime_type)], model=llm_models.vision
+            [BinaryContent(data=file_bytes, media_type=mime_type)], model=llm_models.vision
         )
     except Exception:  # noqa: BLE001
         logger.exception("LLM receipt recognition failed")
@@ -382,18 +391,24 @@ async def handle_expense_image_document(
     await _process_receipt(message, state, project, file_id, mime, llm_models)
 
 
+@router.message(F.document, F.document.mime_type == "application/pdf")
+async def handle_expense_pdf_document(
+    message: Message,
+    state: FSMContext,
+    project_repo: FromDishka[ProjectRepo],
+    llm_models: FromDishka[LLMModels],
+) -> None:
+    """Receive a PDF document and parse it as a receipt."""
+    project = await _clear_stale_and_resolve(message, state, project_repo)
+    if project is None:
+        return
+    file_id: str = message.document.file_id  # type: ignore[union-attr]
+    await _process_receipt(message, state, project, file_id, "application/pdf", llm_models)
+
+
 # ------------------------------------------------------------------
 # Text → expense (catch-all — LAST in router, no StateFilter)
 # ------------------------------------------------------------------
-
-
-async def _clear_stale_and_resolve(
-    message: Message, state: FSMContext, project_repo: ProjectRepo
-) -> Project | None:
-    """Clear stale FSM state from abandoned flows, then resolve active project."""
-    if await state.get_state() is not None:
-        await clear_fsm_keep_project(state)
-    return await resolve_active_project(message, state, project_repo)
 
 
 @router.message(F.text, ~F.text.startswith("/"))

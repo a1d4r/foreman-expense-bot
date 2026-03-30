@@ -76,12 +76,12 @@ class ExpenseService:
         *,
         spreadsheet_id: str,
         result: ReceiptResult,
-        photo_bytes: bytes,
+        file_bytes: bytes,
         mime_type: str,
         receipts_folder_id: str,
         recorder_name: str,
     ) -> None:
-        """Upload receipt photo to Drive and write expense row to Sheets.
+        """Upload receipt file to Drive and write expense row to Sheets.
 
         Row format: Дата | Категория | Поставщик/Описание | Сумма | Чек | Кто внёс | Примечание
 
@@ -104,7 +104,7 @@ class ExpenseService:
 
         logger.info("Uploading receipt to Drive", filename=filename, folder_id=receipts_folder_id)
         drive_file = await self._drive_client.upload_file(
-            photo_bytes, filename, mime_type, receipts_folder_id
+            file_bytes, filename, mime_type, receipts_folder_id
         )
         receipt_link = drive_file["webViewLink"]
 

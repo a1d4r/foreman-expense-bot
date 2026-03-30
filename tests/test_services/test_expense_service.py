@@ -165,7 +165,7 @@ async def test_record_receipt_expense_happy(
     await service.record_receipt_expense(
         spreadsheet_id="sheet_rcpt",
         result=SAMPLE_RECEIPT,
-        photo_bytes=FAKE_PHOTO,
+        file_bytes=FAKE_PHOTO,
         mime_type="image/jpeg",
         receipts_folder_id="folder_rcpt",
         recorder_name="Иван",
@@ -201,7 +201,7 @@ async def test_record_receipt_expense_low_confidence_note(
     await service.record_receipt_expense(
         spreadsheet_id="sheet_low",
         result=low_conf,
-        photo_bytes=FAKE_PHOTO,
+        file_bytes=FAKE_PHOTO,
         mime_type="image/jpeg",
         receipts_folder_id="folder_rcpt",
         recorder_name="Тест",
@@ -221,7 +221,7 @@ async def test_record_receipt_expense_no_items(
     await service.record_receipt_expense(
         spreadsheet_id="sheet_noitems",
         result=no_items,
-        photo_bytes=FAKE_PHOTO,
+        file_bytes=FAKE_PHOTO,
         mime_type="image/jpeg",
         receipts_folder_id="folder_rcpt",
         recorder_name="Тест",
@@ -242,7 +242,7 @@ async def test_record_receipt_expense_drive_error(
         await service.record_receipt_expense(
             spreadsheet_id="sheet_err",
             result=SAMPLE_RECEIPT,
-            photo_bytes=FAKE_PHOTO,
+            file_bytes=FAKE_PHOTO,
             mime_type="image/jpeg",
             receipts_folder_id="folder_err",
             recorder_name="Тест",

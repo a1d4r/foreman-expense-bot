@@ -268,18 +268,19 @@ def make_photo_update(user: User | None = None) -> tuple[Update, PhotoSize]:
     return Update(update_id=uid, message=message), photo
 
 
-def make_image_document_update(
+def make_document_update(
     user: User | None = None, mime_type: str = "image/png"
 ) -> tuple[Update, Document]:
-    """Create an Update with an image sent as a document. Returns (Update, Document)."""
+    """Create an Update with a document message. Returns (Update, Document)."""
     uid = next(_update_id)
     if user is None:
         user = make_user()
     chat = Chat(id=user.id, type="private")
+    ext = mime_type.rsplit("/", maxsplit=1)[-1].replace("jpeg", "jpg")
     doc = Document(
         file_id=f"doc_file_id_{uid}",
         file_unique_id=f"doc_unique_{uid}",
-        file_name=f"receipt_{uid}.png",
+        file_name=f"receipt_{uid}.{ext}",
         mime_type=mime_type,
         file_size=250_000,
     )

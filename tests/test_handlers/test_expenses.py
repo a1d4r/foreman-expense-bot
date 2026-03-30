@@ -22,7 +22,7 @@ from tests.test_handlers.conftest import (
     get_last_send_message,
     get_single_send_message,
     make_callback_update,
-    make_image_document_update,
+    make_document_update,
     make_message_update,
     make_photo_update,
     make_project,
@@ -442,7 +442,7 @@ async def test_photo_expense_happy_path(
     assert kwargs["spreadsheet_id"] == project.spreadsheet_id
     assert kwargs["result"].description == "Леруа Мерлен - сантехника"
     assert kwargs["result"].total == 15230
-    assert kwargs["photo_bytes"] == FAKE_PHOTO_BYTES
+    assert kwargs["file_bytes"] == FAKE_PHOTO_BYTES
     assert kwargs["mime_type"] == "image/jpeg"
     assert kwargs["receipts_folder_id"] == project.receipts_folder_id
     assert kwargs["recorder_name"] == "Test"
@@ -595,15 +595,20 @@ async def test_photo_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, u
 # ==================================================================
 
 
-async def _send_image_document(
-    dp: Dispatcher, bot: AsyncMock, user: User, parsed: ReceiptResult, mime_type: str = "image/png"
+async def _send_document(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    user: User,
+    parsed: ReceiptResult,
+    mime_type: str = "image/png",
+    fake_bytes: bytes = FAKE_PHOTO_BYTES,
 ) -> None:
-    """Send an image-document update with mocked LLM agent and bot.download."""
+    """Send a document update with mocked LLM agent and bot.download."""
     mock_result = AsyncMock()
     mock_result.output = parsed
 
-    update, _doc = make_image_document_update(user, mime_type=mime_type)
-    bot.download = _mock_bot_download()
+    update, _doc = make_document_update(user, mime_type=mime_type)
+    bot.download = _mock_bot_download(fake_bytes)
 
     with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
         mock_agent.run = AsyncMock(return_value=mock_result)
@@ -619,7 +624,7 @@ async def test_image_document_happy_path(
     fsm_with_project: FSMContext,
 ) -> None:
     """Image sent as file → LLM receipt parse → confirm → Drive + Sheets."""
-    await _send_image_document(dp, bot, user, SAMPLE_RECEIPT, mime_type="image/png")
+    await _send_document(dp, bot, user, SAMPLE_RECEIPT, mime_type="image/png")
 
     msgs = get_all_send_messages(bot)
     assert any("Распознаю чек" in m.text for m in msgs)
@@ -643,13 +648,89 @@ async def test_image_document_happy_path(
 async def test_image_document_non_image_ignored(
     dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
 ) -> None:
-    """Non-image document (e.g. application/pdf) is not handled by the image handler."""
-    update, _doc = make_image_document_update(user, mime_type="application/pdf")
+    """Non-image, non-PDF document (e.g. text/plain) is not handled."""
+    update, _doc = make_document_update(user, mime_type="text/plain")
     bot.download = _mock_bot_download()
 
     with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
         await dp.feed_update(bot, update)
         mock_agent.run.assert_not_called()
+
+
+# ==================================================================
+# PDF document expense tests
+# ==================================================================
+
+FAKE_PDF_BYTES = b"%PDF-1.4 fake-pdf-data"
+
+
+async def test_pdf_expense_happy_path(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """PDF → LLM receipt parse → confirmation → Drive + Sheets write."""
+    await _send_document(dp, bot, user, SAMPLE_RECEIPT, "application/pdf", FAKE_PDF_BYTES)
+
+    msgs = get_all_send_messages(bot)
+    assert any("Распознаю чек" in m.text for m in msgs)
+    confirm_msg = msgs[-1]
+    assert "Леруа Мерлен" in confirm_msg.text
+    assert "15230" in confirm_msg.text or "15 230" in confirm_msg.text
+    assert "Материалы" in confirm_msg.text
+    assert confirm_msg.reply_markup is not None
+
+    # Confirm
+    bot.reset_mock()
+    bot.download = _mock_bot_download(FAKE_PDF_BYTES)
+    cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_receipt_expense.assert_awaited_once()
+    kwargs = expense_service.record_receipt_expense.call_args.kwargs
+    assert kwargs["spreadsheet_id"] == project.spreadsheet_id
+    assert kwargs["result"].description == "Леруа Мерлен - сантехника"
+    assert kwargs["result"].total == 15230
+    assert kwargs["file_bytes"] == FAKE_PDF_BYTES
+    assert kwargs["mime_type"] == "application/pdf"
+    assert kwargs["receipts_folder_id"] == project.receipts_folder_id
+    assert kwargs["recorder_name"] == "Test"
+    assert "Расход записан" in get_last_send_message(bot).text
+
+
+async def test_pdf_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
+    """PDF without active project → suggest /objects."""
+    update, _doc = make_document_update(user, mime_type="application/pdf")
+    bot.download = _mock_bot_download(FAKE_PDF_BYTES)
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
+        await dp.feed_update(bot, update)
+        mock_agent.run.assert_not_called()
+
+    assert "/objects" in get_last_send_message(bot).text
+
+
+async def test_pdf_expense_cancel(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    expense_service: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project: FSMContext,
+) -> None:
+    """User cancels PDF receipt expense → no write."""
+    await _send_document(dp, bot, user, SAMPLE_RECEIPT, "application/pdf", FAKE_PDF_BYTES)
+
+    # Cancel
+    bot.reset_mock()
+    cb_update = make_callback_update(ConfirmCallback(action="no").pack(), user)
+    await dp.feed_update(bot, cb_update)
+
+    expense_service.record_receipt_expense.assert_not_awaited()
+    assert "отменён" in get_last_send_message(bot).text.lower()
 
 
 # ==================================================================
