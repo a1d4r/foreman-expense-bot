@@ -597,3 +597,30 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_keyboards/test_inline.py`: обновлены 2 теста под новую клавиатуру с кнопкой «Добавить»
 - `make format && make lint && make test` — all green (270 passed)
 - **Status: done**
+
+---
+
+## 2026-03-30 — TASK-025: Просмотр баланса (/balance)
+
+- `bot/handlers/balance.py`: Router с хендлером `/balance` + кнопка «📊 Баланс»
+  - Читает `Сводка!B3:C13` через `SheetsClient.get_values()`
+  - Показывает: адрес, заказчик (если есть), ссылка на таблицу
+  - Финансы: переведено, потрачено, остаток (format_amount)
+  - Разбивка по категориям: Материалы / Работа / Доставка / Прочее (сумма + %)
+  - Обработка ошибок Sheets API: «Не удалось загрузить баланс»
+- `bot/handlers/objects.py`: убрана `_read_balance()` и зависимость от `SheetsClient`
+  - Выбор объекта стал мгновенным (без ожидания Sheets API)
+  - `_build_project_info()` упрощена: только адрес + заказчик (если есть)
+- `bot/handlers/__init__.py`: реэкспорт `balance_router`
+- `bot/main.py`: `dp.include_router(balance_router)` перед `expenses_router`
+- `tests/test_handlers/conftest.py`: `balance_router` в dp
+- `tests/test_handlers/test_balance.py`: 6 тестов
+  - Happy: полная сводка с суммами и категориями
+  - Happy: кнопка «📊 Баланс» → тот же хендлер
+  - Corner: пустой объект → нули
+  - Corner: нет активного объекта → предложение /objects
+  - Corner: без заказчика → строка «Заказчик» отсутствует
+  - Error: Sheets API ошибка → предупреждение
+- `tests/test_handlers/test_objects.py`: обновлены тесты — убраны balance/sheets-зависимые тесты, добавлен тест на отсутствие заказчика
+- `make format && make lint && make test` — all green (275 passed)
+- **Status: done**

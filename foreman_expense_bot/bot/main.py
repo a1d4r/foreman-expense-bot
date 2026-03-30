@@ -8,6 +8,7 @@ from dishka.integrations.aiogram import setup_dishka
 from loguru import logger
 
 from foreman_expense_bot.bot.handlers import (
+    balance_router,
     expenses_router,
     helpers_router,
     objects_router,
@@ -39,6 +40,7 @@ async def main() -> None:
     dp.include_router(objects_router)
     dp.include_router(transfers_router)
     dp.include_router(helpers_router)
+    dp.include_router(balance_router)
     dp.include_router(expenses_router)
 
     container = create_container(settings)

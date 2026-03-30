@@ -30,6 +30,7 @@ from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
 from foreman_expense_bot.bot.handlers import (
+    balance_router,
     expenses_router,
     helpers_router,
     objects_router,
@@ -41,6 +42,7 @@ from foreman_expense_bot.bot.middlewares.auth import AuthMiddleware
 from foreman_expense_bot.models.project import Project, ProjectStatus
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.services.balance_service import BalanceService
 from foreman_expense_bot.services.expense_service import ExpenseService
 from foreman_expense_bot.services.llm.model_factory import LLMModels
 from foreman_expense_bot.services.project_service import ProjectService
@@ -90,6 +92,10 @@ class MockProvider(Provider):
         return AsyncMock(spec=TransferService)
 
     @provide(scope=Scope.APP)
+    def balance_service(self) -> BalanceService:
+        return AsyncMock(spec=BalanceService)
+
+    @provide(scope=Scope.APP)
     def llm_models(self) -> LLMModels:
         return LLMModels(text="test-text-model", vision="test-vision-model")
 
@@ -137,6 +143,11 @@ async def transfer_service(container: AsyncContainer) -> AsyncMock:
 
 
 @pytest_asyncio.fixture
+async def balance_service(container: AsyncContainer) -> AsyncMock:
+    return await container.get(BalanceService)  # type: ignore[no-any-return]
+
+
+@pytest_asyncio.fixture
 async def llm_models(container: AsyncContainer) -> LLMModels:
     return await container.get(LLMModels)
 
@@ -158,6 +169,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     d.include_router(objects_router)
     d.include_router(transfers_router)
     d.include_router(helpers_router)
+    d.include_router(balance_router)
     d.include_router(expenses_router)
 
     # Order matters: dishka must run before auth so data["dishka_container"] exists.
@@ -178,6 +190,7 @@ async def dp(container: AsyncContainer) -> AsyncGenerator[Dispatcher]:
     objects_router._parent_router = None
     transfers_router._parent_router = None
     helpers_router._parent_router = None
+    balance_router._parent_router = None
     expenses_router._parent_router = None
 
 
@@ -325,3 +338,9 @@ def get_last_send_message(bot: AsyncMock) -> SendMessage:
     msgs = get_all_send_messages(bot)
     assert msgs, "No SendMessage calls found"
     return msgs[-1]
+
+
+def get_single_send_message(bot: AsyncMock) -> SendMessage:
+    """Get the only SendMessage call. Asserts exactly one bot call was made."""
+    bot.assert_awaited_once()
+    return bot.call_args.args[0]  # type: ignore[no-any-return]

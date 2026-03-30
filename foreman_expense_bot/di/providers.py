@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import (
 from foreman_expense_bot.config import Settings
 from foreman_expense_bot.repositories.helper_repo import HelperRepo
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.services.balance_service import BalanceService
 from foreman_expense_bot.services.expense_service import ExpenseService
 from foreman_expense_bot.services.google_base import discover_cached
 from foreman_expense_bot.services.google_client import create_client_creds, create_user_creds
@@ -84,6 +85,7 @@ class ServiceProvider(Provider):
     project_service = provide(ProjectService)
     expense_service = provide(ExpenseService)
     transfer_service = provide(TransferService)
+    balance_service = provide(BalanceService)
 
     @provide
     async def get_sheets_client(self, aiogoogle: Aiogoogle) -> SheetsClient:
