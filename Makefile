@@ -95,6 +95,11 @@ update:
 docker-up:
 	docker compose up
 
+# Redis
+.PHONY: clear-redis
+clear-redis:
+	uv run python -c "import redis; r = redis.from_url('redis://localhost:6381/0'); r.flushdb(); print('Redis flushed')"
+
 #* Cleaning
 .PHONY: pycache-remove
 pycache-remove:
