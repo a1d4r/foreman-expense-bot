@@ -1083,6 +1083,58 @@
         "TASK-029"
       ],
       "status": "done"
+    },
+    {
+      "id": "TASK-041",
+      "category": "ui",
+      "priority": "high",
+      "description": "Кнопка «Помощники» в главном меню (ReplyKeyboard) — только для прораба",
+      "acceptance_criteria": [
+        "get_main_menu(role) возвращает разные клавиатуры: прорабу — 2×2 + строка «👷 Помощники», помощнику — 2×2 без неё",
+        "В /start и везде, где отправляется main_menu, передаётся user_role для выбора варианта клавиатуры",
+        "Нажатие кнопки «👷 Помощники» вызывает тот же флоу, что и /helpers (список помощников с inline-кнопками «Добавить» и «Удалить»)",
+        "Помощник не видит кнопку «Помощники» в своей клавиатуре",
+        "Тесты: прораб получает клавиатуру с 5 кнопками, помощник — с 4; нажатие кнопки показывает список помощников"
+      ],
+      "test_steps": [
+        "Шаг 1: /start как прораб → ReplyKeyboard содержит кнопку «👷 Помощники»",
+        "Шаг 2: /start как помощник → ReplyKeyboard НЕ содержит кнопку «👷 Помощники»",
+        "Шаг 3: Нажать «👷 Помощники» как прораб → показан список помощников с inline-кнопками",
+        "Шаг 4: make lint && make test — без ошибок"
+      ],
+      "dependencies": [
+        "TASK-015"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "TASK-042",
+      "category": "infrastructure",
+      "priority": "high",
+      "description": "Интеграция Pydantic Logfire: observability для LLM, DB, Redis, HTTP",
+      "acceptance_criteria": [
+        "uv add 'logfire[pydantic-ai,sqlalchemy,asyncpg,redis,aiohttp,httpx]'",
+        "config.py: добавлены поля logfire_token: str | None = None, logfire_service_name: str = 'foreman-expense-bot', logfire_environment: str = 'development'",
+        ".env.example и .env.test обновлены с LOGFIRE_TOKEN",
+        "foreman_expense_bot/bot/main.py: logfire.configure() вызывается ДО создания бота и диспетчера",
+        "После configure() вызываются: logfire.instrument_pydantic_ai(), logfire.instrument_sqlalchemy(), logfire.instrument_asyncpg(), logfire.instrument_redis(), logfire.instrument_aiohttp_client(), logfire.instrument_httpx()",
+        "Если LOGFIRE_TOKEN не задан — logfire.configure(send_to_logfire=False), инструментация всё равно работает локально",
+        "Ключевые операции обёрнуты в logfire.span(): создание проекта, запись расхода, запись перевода, LLM-вызов",
+        "Ошибки логируются через logfire.exception() вместо или в дополнение к loguru",
+        "Интеграция с loguru: LogfireLoggingHandler подключён к loguru через sink, чтобы существующие loguru-логи также попадали в Logfire",
+        "make lint && make test — всё зелёное (тесты не ломаются при отсутствии LOGFIRE_TOKEN)"
+      ],
+      "test_steps": [
+        "Шаг 1: uv run python -c 'import logfire; print(logfire.__version__)' — logfire установлен",
+        "Шаг 2: make test — все существующие тесты проходят (logfire не ломает ничего)",
+        "Шаг 3: make lint — без ошибок"
+      ],
+      "dependencies": [
+        "TASK-031",
+        "TASK-035",
+        "TASK-038"
+      ],
+      "status": "pending"
     }
   ]
 }
