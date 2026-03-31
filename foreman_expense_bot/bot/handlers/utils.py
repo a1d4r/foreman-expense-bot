@@ -6,7 +6,9 @@ from decimal import Decimal, InvalidOperation
 
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
+from loguru import logger
 
+from foreman_expense_bot.bot.keyboards.inline import get_project_list_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
@@ -29,24 +31,34 @@ async def resolve_active_project(
     data = await state.get_data()
     active_project_id = data.get("active_project_id")
     if not active_project_id:
-        await message.answer("Сначала выберите объект: /objects", reply_markup=get_main_menu())
+        await _suggest_project_selection(message, project_repo)
         return None
 
     try:
         project_id = ProjectId(uuid.UUID(active_project_id))
     except ValueError:
-        await message.answer(
-            "Некорректный идентификатор объекта. Выберите другой: /objects",
-            reply_markup=get_main_menu(),
-        )
+        logger.warning("Invalid active_project_id in FSM: {!r}", active_project_id)
+        await _suggest_project_selection(message, project_repo)
         return None
 
     project = await project_repo.get_by_id(project_id)
     if project is None:
-        await message.answer(
-            "Активный объект не найден. Выберите другой: /objects", reply_markup=get_main_menu()
-        )
+        logger.warning("Active project not found in DB: {}", active_project_id)
+        await _suggest_project_selection(message, project_repo)
     return project
+
+
+async def _suggest_project_selection(message: Message, project_repo: ProjectRepo) -> None:
+    """Show available projects as inline keyboard, or suggest /new if none exist."""
+    projects = await project_repo.list_active()
+    if projects:
+        await message.answer(
+            "Сначала выберите объект:", reply_markup=get_project_list_keyboard(projects)
+        )
+    else:
+        await message.answer(
+            "Нет активных объектов. Создайте первый: /new", reply_markup=get_main_menu()
+        )
 
 
 def parse_positive_amount(text: str) -> float | None:

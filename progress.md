@@ -665,3 +665,26 @@ Each entry: date, task ID, agent summary, status.
   - Cancel: отмена PDF-расхода → service не вызван
 - `make format && make lint && make test` — all green (291 passed)
 - **Status: done**
+
+---
+
+## 2026-04-01 — TASK-029: Автоопределение расхода без команды (текст/фото → расход)
+
+- Анализ показал, что auto-detect уже реализован: catch-all хендлеры в `expenses_router` (последний в dispatcher) перехватывают текст/фото/PDF без явных команд
+- `bot/handlers/utils.py`: улучшен `resolve_active_project()` — при отсутствии активного объекта:
+  - Если есть проекты → inline-клавиатура с выбором (переиспользован `get_project_list_keyboard`)
+  - Если проектов нет → "Нет активных объектов. Создайте первый: /new"
+  - Вынесена `_suggest_project_selection()` — используется для всех трёх case'ов (no id, invalid UUID, deleted project)
+- Влияет на все вызовы `resolve_active_project` (expenses, transfers, balance) — везде появился удобный выбор
+- `tests/test_handlers/test_expenses.py`: обновлены 5 тестов «no active project»
+  - `test_text_expense_no_active_project_with_projects`: inline keyboard с проектами
+  - `test_text_expense_no_active_project_no_projects`: предложение /new
+  - `test_text_expense_deleted_project`: inline keyboard
+  - `test_text_expense_invalid_uuid_in_state`: предложение /new
+  - `test_photo_expense_no_active_project`: inline keyboard
+  - `test_pdf_expense_no_active_project`: предложение /new
+  - Добавлен `test_menu_buttons_not_treated_as_expense`: parametrize Баланс/Перевод/Объекты
+- `tests/test_handlers/test_transfers.py`: обновлён `test_transfer_no_active_project` → inline keyboard
+- `tests/test_handlers/test_balance.py`: обновлён `test_balance_no_active_project` → /new
+- `make format && make lint && make test` — all green (301 passed)
+- **Status: done**

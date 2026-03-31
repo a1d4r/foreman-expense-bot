@@ -218,13 +218,32 @@ async def test_transfer_negative_amount(
 # ------------------------------------------------------------------
 
 
-async def test_transfer_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
-    """/transfer without active project should suggest /objects."""
+async def test_transfer_no_active_project(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """/transfer without active project → suggest project selection."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.list_active.return_value = [p]
+
     update = make_message_update("/transfer", user)
     await dp.feed_update(bot, update)
 
     last = get_last_send_message(bot)
-    assert "/objects" in last.text
+    assert "выберите объект" in last.text.lower()
+    assert last.reply_markup is not None
+
+
+async def test_transfer_no_active_project_no_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """/transfer without active project + no projects → suggest /new."""
+    project_repo.list_active.return_value = []
+
+    update = make_message_update("/transfer", user)
+    await dp.feed_update(bot, update)
+
+    last = get_last_send_message(bot)
+    assert "/new" in last.text
 
 
 # ------------------------------------------------------------------

@@ -12,7 +12,7 @@ import pytest_asyncio
 
 from aiogram import Dispatcher
 from aiogram.fsm.context import FSMContext
-from aiogram.types import User
+from aiogram.types import InlineKeyboardMarkup, User
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
 from foreman_expense_bot.services.llm.schemas import ReceiptItem, ReceiptResult, TextExpenseResult
@@ -178,20 +178,46 @@ async def test_text_expense_no_amount(
 # ------------------------------------------------------------------
 
 
-async def test_text_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
-    """Text expense without active project → suggest /objects."""
+async def test_text_expense_no_active_project_with_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """Text expense without active project + projects exist → inline keyboard."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.list_active.return_value = [p]
+
     with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
         await dp.feed_update(bot, make_message_update("ламинат 85000", user))
         mock_agent.run.assert_not_called()
 
-    assert "/objects" in get_last_send_message(bot).text
+    last_msg = get_last_send_message(bot)
+    assert "выберите объект" in last_msg.text.lower()
+    assert isinstance(last_msg.reply_markup, InlineKeyboardMarkup)
+    # Inline keyboard contains the project address
+    buttons = last_msg.reply_markup.inline_keyboard
+    assert any(p.address in btn.text for row in buttons for btn in row)
+
+
+async def test_text_expense_no_active_project_no_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """Text expense without active project + no projects → suggest /new."""
+    project_repo.list_active.return_value = []
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        await dp.feed_update(bot, make_message_update("ламинат 85000", user))
+        mock_agent.run.assert_not_called()
+
+    last_msg = get_last_send_message(bot)
+    assert "/new" in last_msg.text
 
 
 async def test_text_expense_deleted_project(
     dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
 ) -> None:
-    """active_project_id points to a deleted project → suggest /objects."""
+    """active_project_id points to a deleted project → suggest selection."""
     project_repo.get_by_id.return_value = None
+    p = make_project("ул. Пушкина, 5")
+    project_repo.list_active.return_value = [p]
 
     state = dp.fsm.get_context(bot, user.id, user.id)
     await state.update_data(active_project_id=str(uuid.uuid4()))
@@ -199,21 +225,23 @@ async def test_text_expense_deleted_project(
     await dp.feed_update(bot, make_message_update("ламинат 85000", user))
 
     last_msg = get_last_send_message(bot)
-    assert "не найден" in last_msg.text.lower()
-    assert "/objects" in last_msg.text
+    assert "выберите объект" in last_msg.text.lower()
+    assert last_msg.reply_markup is not None
 
 
 async def test_text_expense_invalid_uuid_in_state(
-    dp: Dispatcher, bot: AsyncMock, user: User
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
 ) -> None:
-    """active_project_id is not a valid UUID → suggest /objects."""
+    """active_project_id is not a valid UUID → suggest selection."""
+    project_repo.list_active.return_value = []
+
     state = dp.fsm.get_context(bot, user.id, user.id)
     await state.update_data(active_project_id="not-a-uuid")
 
     await dp.feed_update(bot, make_message_update("ламинат 85000", user))
 
     last_msg = get_last_send_message(bot)
-    assert "некорректный" in last_msg.text.lower() or "/objects" in last_msg.text
+    assert "/new" in last_msg.text
 
 
 # ------------------------------------------------------------------
@@ -312,6 +340,27 @@ async def test_expense_button_hint(dp: Dispatcher, bot: AsyncMock, user: User) -
     last_msg = get_last_send_message(bot)
     assert "расход" in last_msg.text.lower()
     assert "например" in last_msg.text.lower()
+
+
+# ------------------------------------------------------------------
+# Menu buttons are NOT treated as expenses
+# ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("button_text", ["📊 Баланс", "💸 Перевод", "🏗 Объекты"])
+async def test_menu_buttons_not_treated_as_expense(
+    dp: Dispatcher,
+    bot: AsyncMock,
+    project_repo: AsyncMock,
+    user: User,
+    project,
+    fsm_with_project,
+    button_text: str,
+) -> None:
+    """Menu buttons are handled by their own routers, not as expenses."""
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        await dp.feed_update(bot, make_message_update(button_text, user))
+        mock_agent.run.assert_not_called()
 
 
 # ------------------------------------------------------------------
@@ -579,8 +628,13 @@ async def test_photo_expense_cancel(
 # ------------------------------------------------------------------
 
 
-async def test_photo_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
-    """Photo without active project → suggest /objects."""
+async def test_photo_expense_no_active_project(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """Photo without active project → suggest project selection."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.list_active.return_value = [p]
+
     update, _photo = make_photo_update(user)
     bot.download = _mock_bot_download()
 
@@ -588,7 +642,9 @@ async def test_photo_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, u
         await dp.feed_update(bot, update)
         mock_agent.run.assert_not_called()
 
-    assert "/objects" in get_last_send_message(bot).text
+    last_msg = get_last_send_message(bot)
+    assert "выберите объект" in last_msg.text.lower()
+    assert last_msg.reply_markup is not None
 
 
 # ==================================================================
@@ -713,8 +769,12 @@ async def test_pdf_expense_happy_path(
     assert "Расход записан" in get_last_send_message(bot).text
 
 
-async def test_pdf_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
-    """PDF without active project → suggest /objects."""
+async def test_pdf_expense_no_active_project_no_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """PDF without active project + no projects → suggest /new."""
+    project_repo.list_active.return_value = []
+
     update, _doc = make_document_update(user, mime_type="application/pdf")
     bot.download = _mock_bot_download(FAKE_PDF_BYTES)
 
@@ -722,7 +782,27 @@ async def test_pdf_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, use
         await dp.feed_update(bot, update)
         mock_agent.run.assert_not_called()
 
-    assert "/objects" in get_last_send_message(bot).text
+    last_msg = get_last_send_message(bot)
+    assert "/new" in last_msg.text
+
+
+async def test_pdf_expense_no_active_project_with_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """PDF without active project + projects exist → inline keyboard."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.list_active.return_value = [p]
+
+    update, _doc = make_document_update(user, mime_type="application/pdf")
+    bot.download = _mock_bot_download(FAKE_PDF_BYTES)
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
+        await dp.feed_update(bot, update)
+        mock_agent.run.assert_not_called()
+
+    last_msg = get_last_send_message(bot)
+    assert "выберите объект" in last_msg.text.lower()
+    assert last_msg.reply_markup is not None
 
 
 async def test_pdf_expense_cancel(
@@ -798,6 +878,7 @@ async def test_pdf_expense_agent_receives_png(
         content_list = call_args.args[0]
         assert len(content_list) == 1
         assert content_list[0].media_type == "image/png"
+        assert content_list[0].data == _FAKE_PNG
 
 
 # ==================================================================

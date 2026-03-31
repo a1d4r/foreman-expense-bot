@@ -124,12 +124,29 @@ async def test_balance_empty_project(
 async def test_balance_no_active_project(
     dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
 ) -> None:
-    """/balance without active project suggests /objects."""
+    """/balance without active project → suggest project selection."""
+    project_repo.list_active.return_value = []
+
     update = make_message_update("/balance", make_user(FOREMAN_ID))
     await dp.feed_update(bot, update)
 
     msg = get_single_send_message(bot)
-    assert "/objects" in msg.text
+    assert "/new" in msg.text
+
+
+async def test_balance_no_active_project_with_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """/balance without active project + projects exist → inline keyboard."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.list_active.return_value = [p]
+
+    update = make_message_update("/balance", make_user(FOREMAN_ID))
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    assert "выберите объект" in msg.text.lower()
+    assert msg.reply_markup is not None
 
 
 async def test_balance_without_client_name(
