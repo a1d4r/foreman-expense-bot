@@ -15,6 +15,7 @@ dependencies = [
     "pydantic>=2.12.5",
     "pydantic-ai>=1.73.0",
     "pydantic-settings>=2.13.1",
+    "pymupdf>=1.27.2.2",
     "redis[hiredis]>=7.4.0",
     "sqlalchemy[asyncio]>=2.0.48",
     "stamina>=25.2.0",

@@ -31,6 +31,7 @@ from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.expense_service import ExpenseService
 from foreman_expense_bot.services.llm.agents import receipt_agent, text_expense_agent
 from foreman_expense_bot.services.llm.model_factory import LLMModels
+from foreman_expense_bot.services.llm.pdf import pdf_to_images
 from foreman_expense_bot.services.llm.schemas import ReceiptResult, TextExpenseResult
 
 router = Router(name="expenses")
@@ -306,7 +307,7 @@ async def handle_receipt_cancel(callback: CallbackQuery, state: FSMContext) -> N
 IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"})
 
 
-async def _process_receipt(
+async def _process_receipt(  # noqa: PLR0915
     message: Message,
     state: FSMContext,
     project: Project,
@@ -328,10 +329,27 @@ async def _process_receipt(
 
     await message.answer("Распознаю чек… ⏳")
 
+    if mime_type == "application/pdf":
+        try:
+            page_images = await pdf_to_images(file_bytes)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to convert PDF to images")
+            await message.answer(
+                "Не удалось обработать PDF. Попробуйте ещё раз или отправьте фото чека.",
+                reply_markup=get_main_menu(),
+            )
+            return
+        if not page_images:
+            await message.answer(
+                "PDF не содержит страниц. Отправьте другой файл.", reply_markup=get_main_menu()
+            )
+            return
+        llm_content = [BinaryContent(data=img, media_type=mt) for img, mt in page_images]
+    else:
+        llm_content = [BinaryContent(data=file_bytes, media_type=mime_type)]
+
     try:
-        llm_result = await receipt_agent.run(
-            [BinaryContent(data=file_bytes, media_type=mime_type)], model=llm_models.vision
-        )
+        llm_result = await receipt_agent.run(llm_content, model=llm_models.vision)
     except Exception:  # noqa: BLE001
         logger.exception("LLM receipt recognition failed")
         await message.answer(

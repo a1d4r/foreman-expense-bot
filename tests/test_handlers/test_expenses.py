@@ -1,5 +1,6 @@
 """Tests for expense recording handlers."""
 
+import contextlib
 import io
 import uuid
 
@@ -595,6 +596,9 @@ async def test_photo_expense_no_active_project(dp: Dispatcher, bot: AsyncMock, u
 # ==================================================================
 
 
+_FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 50
+
+
 async def _send_document(
     dp: Dispatcher,
     bot: AsyncMock,
@@ -610,8 +614,16 @@ async def _send_document(
     update, _doc = make_document_update(user, mime_type=mime_type)
     bot.download = _mock_bot_download(fake_bytes)
 
-    with patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent:
+    with contextlib.ExitStack() as stack:
+        mock_agent = stack.enter_context(
+            patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent")
+        )
         mock_agent.run = AsyncMock(return_value=mock_result)
+        if mime_type == "application/pdf":
+            mock_convert = stack.enter_context(
+                patch("foreman_expense_bot.bot.handlers.expenses.pdf_to_images")
+            )
+            mock_convert.return_value = [(_FAKE_PNG, "image/png")]
         await dp.feed_update(bot, update)
 
 
@@ -731,6 +743,61 @@ async def test_pdf_expense_cancel(
 
     expense_service.record_receipt_expense.assert_not_awaited()
     assert "отменён" in get_last_send_message(bot).text.lower()
+
+
+async def test_pdf_expense_empty_pdf(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """Empty PDF (0 pages) → user-friendly error message."""
+    update, _doc = make_document_update(user, mime_type="application/pdf")
+    bot.download = _mock_bot_download(FAKE_PDF_BYTES)
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.pdf_to_images") as mock_convert:
+        mock_convert.return_value = []
+        await dp.feed_update(bot, update)
+
+    last_msg = get_last_send_message(bot)
+    assert "не содержит страниц" in last_msg.text.lower()
+
+
+async def test_pdf_expense_conversion_error(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """PDF conversion failure → user-friendly error message."""
+    update, _doc = make_document_update(user, mime_type="application/pdf")
+    bot.download = _mock_bot_download(FAKE_PDF_BYTES)
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.pdf_to_images") as mock_convert:
+        mock_convert.side_effect = RuntimeError("Corrupt PDF")
+        await dp.feed_update(bot, update)
+
+    last_msg = get_last_send_message(bot)
+    assert "pdf" in last_msg.text.lower() or "не удалось" in last_msg.text.lower()
+
+
+async def test_pdf_expense_agent_receives_png(
+    dp: Dispatcher, bot: AsyncMock, user: User, project, fsm_with_project: FSMContext
+) -> None:
+    """PDF receipt: agent.run receives PNG BinaryContent, not raw PDF."""
+    mock_result = AsyncMock()
+    mock_result.output = SAMPLE_RECEIPT
+
+    update, _doc = make_document_update(user, mime_type="application/pdf")
+    bot.download = _mock_bot_download(FAKE_PDF_BYTES)
+
+    with (
+        patch("foreman_expense_bot.bot.handlers.expenses.receipt_agent") as mock_agent,
+        patch("foreman_expense_bot.bot.handlers.expenses.pdf_to_images") as mock_convert,
+    ):
+        mock_convert.return_value = [(_FAKE_PNG, "image/png")]
+        mock_agent.run = AsyncMock(return_value=mock_result)
+        await dp.feed_update(bot, update)
+
+        mock_convert.assert_awaited_once()
+        call_args = mock_agent.run.call_args
+        content_list = call_args.args[0]
+        assert len(content_list) == 1
+        assert content_list[0].media_type == "image/png"
 
 
 # ==================================================================
