@@ -16,6 +16,7 @@ from foreman_expense_bot.bot.keyboards.inline import (
     get_helper_list_keyboard,
     helper_label,
 )
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_HELPERS
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.helpers import AddHelperStates
 from foreman_expense_bot.repositories.exceptions import (
@@ -44,6 +45,7 @@ async def _show_helper_list(message: Message, helper_repo: HelperRepo) -> None:
 
 
 @router.message(Command("helpers"))
+@router.message(F.text == BTN_HELPERS)
 async def helpers_command(
     message: Message, state: FSMContext, user_role: UserRole, helper_repo: FromDishka[HelperRepo]
 ) -> None:

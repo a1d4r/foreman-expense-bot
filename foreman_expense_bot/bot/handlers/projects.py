@@ -86,7 +86,10 @@ async def client_name_skipped(callback: CallbackQuery, state: FSMContext) -> Non
 
 @router.message(CreateProjectStates.waiting_client_email, F.text)
 async def client_email_entered(
-    message: Message, state: FSMContext, project_service: FromDishka[ProjectService]
+    message: Message,
+    state: FSMContext,
+    project_service: FromDishka[ProjectService],
+    user_role: UserRole,
 ) -> None:
     """Save client email and create the project."""
     try:
@@ -95,19 +98,22 @@ async def client_email_entered(
         await message.answer("Некорректный email. Попробуйте ещё раз или нажмите «Пропустить»:")
         return
     await state.update_data(client_email=info.normalized)
-    await _create_project(message, state, project_service)
+    await _create_project(message, state, project_service, user_role)
 
 
 @router.callback_query(
     CreateProjectStates.waiting_client_email, ConfirmCallback.filter(F.action == "skip")
 )
 async def client_email_skipped(
-    callback: CallbackQuery, state: FSMContext, project_service: FromDishka[ProjectService]
+    callback: CallbackQuery,
+    state: FSMContext,
+    project_service: FromDishka[ProjectService],
+    user_role: UserRole,
 ) -> None:
     """Skip client email and create the project."""
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
-    await _create_project(callback.message, state, project_service)  # type: ignore[arg-type]
+    await _create_project(callback.message, state, project_service, user_role)  # type: ignore[arg-type]
 
 
 # ------------------------------------------------------------------
@@ -116,7 +122,7 @@ async def client_email_skipped(
 
 
 async def _create_project(
-    message: Message, state: FSMContext, project_service: ProjectService
+    message: Message, state: FSMContext, project_service: ProjectService, user_role: UserRole
 ) -> None:
     """Call ProjectService, set active project, notify user."""
     data = await state.get_data()
@@ -134,7 +140,7 @@ async def _create_project(
         await clear_fsm_keep_project(state)
         await message.answer(
             "Не удалось создать объект. Попробуйте позже или повторите /new",
-            reply_markup=get_main_menu(),
+            reply_markup=get_main_menu(user_role),
         )
         return
 
@@ -148,4 +154,4 @@ async def _create_project(
     if project.client_email:
         lines.append(f"Доступ выдан: {project.client_email}")
 
-    await message.answer("\n".join(lines), reply_markup=get_main_menu())
+    await message.answer("\n".join(lines), reply_markup=get_main_menu(user_role))

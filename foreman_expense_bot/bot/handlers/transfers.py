@@ -21,21 +21,13 @@ from foreman_expense_bot.bot.keyboards.inline import (
     get_payment_method_keyboard,
     get_transfer_purpose_keyboard,
 )
-from foreman_expense_bot.bot.keyboards.main_menu import (
-    BTN_BALANCE,
-    BTN_EXPENSE,
-    BTN_OBJECTS,
-    BTN_TRANSFER,
-    get_main_menu,
-)
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_TRANSFER, MENU_BUTTONS, get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.transfer import TransferStates
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.transfer_service import TransferService
 
 router = Router(name="transfers")
-
-MENU_BUTTONS = frozenset({BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS})
 
 
 # ------------------------------------------------------------------
@@ -86,12 +78,12 @@ async def start_transfer(
 
 
 @router.message(TransferStates.waiting_amount, F.text)
-async def handle_amount(message: Message, state: FSMContext) -> None:
+async def handle_amount(message: Message, state: FSMContext, user_role: UserRole) -> None:
     """Receive and validate the transfer amount."""
     text = (message.text or "").strip()
     if text in MENU_BUTTONS:
         await clear_fsm_keep_project(state)
-        await message.answer("Ввод перевода отменён.", reply_markup=get_main_menu())
+        await message.answer("Ввод перевода отменён.", reply_markup=get_main_menu(user_role))
         return
 
     amount = parse_positive_amount(text)
@@ -161,7 +153,10 @@ async def handle_purpose(
     TransferStates.waiting_confirmation, ConfirmCallback.filter(F.action == "yes")
 )
 async def handle_confirm(
-    callback: CallbackQuery, state: FSMContext, transfer_service: FromDishka[TransferService]
+    callback: CallbackQuery,
+    state: FSMContext,
+    transfer_service: FromDishka[TransferService],
+    user_role: UserRole,
 ) -> None:
     """Confirm and write the transfer to Google Sheets."""
     await callback.answer()
@@ -181,7 +176,7 @@ async def handle_confirm(
         await clear_fsm_keep_project(state)
         await callback.message.answer(  # type: ignore[union-attr]
             "Не удалось записать перевод в таблицу. Попробуйте ещё раз.",
-            reply_markup=get_main_menu(),
+            reply_markup=get_main_menu(user_role),
         )
         return
 
@@ -192,17 +187,17 @@ async def handle_confirm(
     if balance is not None:
         text += f"\nОстаток у прораба: {format_amount(balance)}"
 
-    await callback.message.answer(text, reply_markup=get_main_menu())  # type: ignore[union-attr]
+    await callback.message.answer(text, reply_markup=get_main_menu(user_role))  # type: ignore[union-attr]
 
 
 @router.callback_query(
     TransferStates.waiting_confirmation, ConfirmCallback.filter(F.action == "no")
 )
-async def handle_cancel(callback: CallbackQuery, state: FSMContext) -> None:
+async def handle_cancel(callback: CallbackQuery, state: FSMContext, user_role: UserRole) -> None:
     """Cancel the transfer recording."""
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
     await clear_fsm_keep_project(state)
     await callback.message.answer(  # type: ignore[union-attr]
-        "Перевод отменён.", reply_markup=get_main_menu()
+        "Перевод отменён.", reply_markup=get_main_menu(user_role)
     )

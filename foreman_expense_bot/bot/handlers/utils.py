@@ -62,10 +62,10 @@ async def _suggest_project_selection(
         )
     elif is_foreman:
         await message.answer(
-            "Нет активных объектов. Создайте первый: /new", reply_markup=get_main_menu()
+            "Нет активных объектов. Создайте первый: /new", reply_markup=get_main_menu(user_role)
         )
     else:
-        await message.answer("Нет активных объектов.", reply_markup=get_main_menu())
+        await message.answer("Нет активных объектов.", reply_markup=get_main_menu(user_role))
 
 
 def parse_positive_amount(text: str) -> float | None:

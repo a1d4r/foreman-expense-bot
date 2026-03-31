@@ -11,6 +11,7 @@ from aiogram.types import ReplyKeyboardMarkup
 from foreman_expense_bot.bot.keyboards.main_menu import (
     BTN_BALANCE,
     BTN_EXPENSE,
+    BTN_HELPERS,
     BTN_OBJECTS,
     BTN_TRANSFER,
 )
@@ -118,7 +119,7 @@ async def test_foreman_start_shows_main_menu(
     markup = msg.reply_markup
     assert isinstance(markup, ReplyKeyboardMarkup)
     button_texts = {btn.text for row in markup.keyboard for btn in row}
-    assert button_texts == {BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS}
+    assert button_texts == {BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS, BTN_HELPERS}
 
 
 # ------------------------------------------------------------------
@@ -142,6 +143,9 @@ async def test_helper_start_suggests_objects(
     assert "помощник" in msg.text
     assert "/objects" in msg.text
     assert isinstance(msg.reply_markup, ReplyKeyboardMarkup)
+    helper_buttons = {btn.text for row in msg.reply_markup.keyboard for btn in row}
+    assert BTN_HELPERS not in helper_buttons
+    assert helper_buttons == {BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS}
 
 
 async def test_helper_start_with_active_project(

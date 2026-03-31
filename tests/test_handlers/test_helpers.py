@@ -10,6 +10,7 @@ from aiogram import Dispatcher
 from aiogram.types import InlineKeyboardMarkup, User
 
 from foreman_expense_bot.bot.keyboards.inline import HelperCallback, ManageHelperCallback
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_HELPERS
 from foreman_expense_bot.models.helper import Helper
 from foreman_expense_bot.repositories.exceptions import HelperAlreadyActiveError
 from foreman_expense_bot.types import HelperId, TelegramId
@@ -341,6 +342,39 @@ async def test_helper_denied_helpers_command(
     )
 
     await dp.feed_update(bot, make_message_update("/helpers", helper_user))
+
+    last = get_last_send_message(bot)
+    assert "только прорабу" in last.text.lower()
+
+
+# ------------------------------------------------------------------
+# Button «👷 Помощники» tests
+# ------------------------------------------------------------------
+
+
+async def test_helpers_button_shows_list(
+    dp: Dispatcher, bot: AsyncMock, foreman: User, helper_repo: AsyncMock
+) -> None:
+    """Pressing the helpers button shows the same list as /helpers."""
+    helpers = [_make_helper()]
+    helper_repo.list_active.return_value = helpers
+
+    await dp.feed_update(bot, make_message_update(BTN_HELPERS, foreman))
+
+    last = get_last_send_message(bot)
+    assert "Помощники:" in last.text
+    assert isinstance(last.reply_markup, InlineKeyboardMarkup)
+
+
+async def test_helpers_button_denied_for_helper(
+    dp: Dispatcher, bot: AsyncMock, helper_user: User, helper_repo: AsyncMock
+) -> None:
+    """Helper role user pressing the button is denied."""
+    helper_repo.get_active_by_telegram_id.return_value = _make_helper(
+        telegram_id=HELPER_ID, display_name="Test Helper"
+    )
+
+    await dp.feed_update(bot, make_message_update(BTN_HELPERS, helper_user))
 
     last = get_last_send_message(bot)
     assert "только прорабу" in last.text.lower()

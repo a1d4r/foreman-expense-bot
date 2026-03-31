@@ -709,3 +709,24 @@ Each entry: date, task ID, agent summary, status.
   - Обновлён `test_objects_with_projects`: ожидает 4 кнопки (3 проекта + «Новый объект»)
 - `make format && make lint && make test` — all green (308 passed)
 - **Status: done**
+
+---
+
+## 2026-04-01 — TASK-041: Кнопка «Помощники» в главном меню (только для прораба)
+
+- `foreman_expense_bot/bot/keyboards/main_menu.py`:
+  - `get_main_menu(role: UserRole)` — принимает роль, прораб получает 2x2 + строку «👷 Помощники», помощник — 2x2
+  - Добавлена константа `BTN_HELPERS = "👷 Помощники"`
+- `foreman_expense_bot/bot/handlers/helpers.py`:
+  - Хендлер `helpers_command` теперь обрабатывает и `F.text == BTN_HELPERS` (кнопка), и `/helpers` (команда)
+- Все хендлеры, вызывающие `get_main_menu()`, обновлены — передают `user_role`:
+  - `start.py`, `balance.py`, `transfers.py`, `expenses.py`, `projects.py`, `utils.py`
+  - Callback-хендлеры (confirm/cancel) получили `user_role: UserRole` в сигнатуры
+  - `_process_receipt()`, `_cancel_expense()`, `_create_project()` — добавлен параметр `user_role`
+- `MENU_BUTTONS` в `expenses.py` и `transfers.py` дополнен `BTN_HELPERS` (catch-all не перехватывает кнопку)
+- Тесты:
+  - `tests/test_keyboards/test_main_menu.py`: переписан — 8 тестов для обеих ролей (кол-во кнопок, наличие/отсутствие «Помощники», layout, resize)
+  - `tests/test_handlers/test_start.py`: прораб → 5 кнопок включая «Помощники»; помощник → 4 кнопки без «Помощники»
+  - `tests/test_handlers/test_helpers.py`: 2 новых теста — кнопка показывает список (прораб), кнопка отклоняется (помощник)
+- `make format && make lint && make test` — all green (321 passed)
+- **Status: done**

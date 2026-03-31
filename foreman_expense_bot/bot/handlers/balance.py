@@ -44,11 +44,11 @@ async def balance_handler(
             "Failed to read balance from Sheets", spreadsheet_id=project.spreadsheet_id
         )
         lines = [f"📊 <b>Баланс: {project.address}</b>", "", "⚠️ Не удалось загрузить баланс"]
-        await message.answer("\n".join(lines), reply_markup=get_main_menu())
+        await message.answer("\n".join(lines), reply_markup=get_main_menu(user_role))
         return
 
     text = _format_balance(project, bal)
-    await message.answer(text, reply_markup=get_main_menu())
+    await message.answer(text, reply_markup=get_main_menu(user_role))
 
 
 def _format_balance(project: Project, bal: ProjectBalance) -> str:

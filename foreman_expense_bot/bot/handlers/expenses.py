@@ -18,13 +18,7 @@ from foreman_expense_bot.bot.handlers.utils import (
     resolve_active_project,
 )
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback, get_confirm_keyboard
-from foreman_expense_bot.bot.keyboards.main_menu import (
-    BTN_BALANCE,
-    BTN_EXPENSE,
-    BTN_OBJECTS,
-    BTN_TRANSFER,
-    get_main_menu,
-)
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_EXPENSE, MENU_BUTTONS, get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.expense import ExpenseStates
 from foreman_expense_bot.models.project import Project
@@ -36,8 +30,6 @@ from foreman_expense_bot.services.llm.pdf import pdf_to_images
 from foreman_expense_bot.services.llm.schemas import ReceiptResult, TextExpenseResult
 
 router = Router(name="expenses")
-
-MENU_BUTTONS = frozenset({BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS})
 
 
 # ------------------------------------------------------------------
@@ -86,13 +78,13 @@ def _build_receipt_confirmation(result: ReceiptResult, address: str) -> str:
     return "\n".join(lines)
 
 
-async def _cancel_expense(callback: CallbackQuery, state: FSMContext) -> None:
+async def _cancel_expense(callback: CallbackQuery, state: FSMContext, user_role: UserRole) -> None:
     """Shared cancel logic for both text and receipt expenses."""
     await callback.answer()
     await callback.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
     await clear_fsm_keep_project(state)
     await callback.message.answer(  # type: ignore[union-attr]
-        "Расход отменён.", reply_markup=get_main_menu()
+        "Расход отменён.", reply_markup=get_main_menu(user_role)
     )
 
 
@@ -123,12 +115,12 @@ async def expense_button_handler(message: Message, state: FSMContext) -> None:
 
 
 @router.message(ExpenseStates.waiting_amount, F.text)
-async def handle_amount_input(message: Message, state: FSMContext) -> None:
+async def handle_amount_input(message: Message, state: FSMContext, user_role: UserRole) -> None:
     """Receive the amount when LLM couldn't parse it from the original text."""
     text = (message.text or "").strip()
     if text in MENU_BUTTONS:
         await clear_fsm_keep_project(state)
-        await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu())
+        await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu(user_role))
         return
 
     amount = parse_positive_amount(text)
@@ -159,12 +151,14 @@ async def handle_amount_input(message: Message, state: FSMContext) -> None:
 
 
 @router.message(ExpenseStates.waiting_receipt_amount, F.text)
-async def handle_receipt_amount_input(message: Message, state: FSMContext) -> None:
+async def handle_receipt_amount_input(
+    message: Message, state: FSMContext, user_role: UserRole
+) -> None:
     """Receive the total when LLM couldn't parse it from the receipt."""
     text = (message.text or "").strip()
     if text in MENU_BUTTONS:
         await clear_fsm_keep_project(state)
-        await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu())
+        await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu(user_role))
         return
 
     amount = parse_positive_amount(text)
@@ -195,7 +189,10 @@ async def handle_receipt_amount_input(message: Message, state: FSMContext) -> No
     ExpenseStates.waiting_confirmation, ConfirmCallback.filter(F.action == "yes")
 )
 async def handle_expense_confirm(
-    callback: CallbackQuery, state: FSMContext, expense_service: FromDishka[ExpenseService]
+    callback: CallbackQuery,
+    state: FSMContext,
+    expense_service: FromDishka[ExpenseService],
+    user_role: UserRole,
 ) -> None:
     """Confirm and write the expense to Google Sheets."""
     await callback.answer()
@@ -222,23 +219,25 @@ async def handle_expense_confirm(
         await clear_fsm_keep_project(state)
         await callback.message.answer(  # type: ignore[union-attr]
             "Не удалось записать расход в таблицу. Попробуйте ещё раз.",
-            reply_markup=get_main_menu(),
+            reply_markup=get_main_menu(user_role),
         )
         return
 
     await clear_fsm_keep_project(state)
     await callback.message.answer(  # type: ignore[union-attr]
         f"✅ Расход записан: {parsed.description} — {format_amount(parsed.amount)}",
-        reply_markup=get_main_menu(),
+        reply_markup=get_main_menu(user_role),
     )
 
 
 @router.callback_query(
     ExpenseStates.waiting_confirmation, ConfirmCallback.filter(F.action == "no")
 )
-async def handle_expense_cancel(callback: CallbackQuery, state: FSMContext) -> None:
+async def handle_expense_cancel(
+    callback: CallbackQuery, state: FSMContext, user_role: UserRole
+) -> None:
     """Cancel the text expense recording."""
-    await _cancel_expense(callback, state)
+    await _cancel_expense(callback, state, user_role)
 
 
 # ------------------------------------------------------------------
@@ -250,7 +249,10 @@ async def handle_expense_cancel(callback: CallbackQuery, state: FSMContext) -> N
     ExpenseStates.waiting_receipt_confirmation, ConfirmCallback.filter(F.action == "yes")
 )
 async def handle_receipt_confirm(
-    callback: CallbackQuery, state: FSMContext, expense_service: FromDishka[ExpenseService]
+    callback: CallbackQuery,
+    state: FSMContext,
+    expense_service: FromDishka[ExpenseService],
+    user_role: UserRole,
 ) -> None:
     """Confirm receipt expense: re-download photo, upload to Drive, write to Sheets."""
     await callback.answer()
@@ -282,23 +284,26 @@ async def handle_receipt_confirm(
         await clear_fsm_keep_project(state)
         await callback.message.answer(  # type: ignore[union-attr]
             "Не удалось записать расход в таблицу. Попробуйте ещё раз.",
-            reply_markup=get_main_menu(),
+            reply_markup=get_main_menu(user_role),
         )
         return
 
     await clear_fsm_keep_project(state)
     amount_str = format_amount(result.total) if result.total is not None else "—"
     await callback.message.answer(  # type: ignore[union-attr]
-        f"✅ Расход записан: {result.description} — {amount_str}", reply_markup=get_main_menu()
+        f"✅ Расход записан: {result.description} — {amount_str}",
+        reply_markup=get_main_menu(user_role),
     )
 
 
 @router.callback_query(
     ExpenseStates.waiting_receipt_confirmation, ConfirmCallback.filter(F.action == "no")
 )
-async def handle_receipt_cancel(callback: CallbackQuery, state: FSMContext) -> None:
+async def handle_receipt_cancel(
+    callback: CallbackQuery, state: FSMContext, user_role: UserRole
+) -> None:
     """Cancel the receipt expense recording."""
-    await _cancel_expense(callback, state)
+    await _cancel_expense(callback, state, user_role)
 
 
 # ------------------------------------------------------------------
@@ -315,6 +320,7 @@ async def _process_receipt(  # noqa: PLR0915
     file_id: str,
     mime_type: str,
     llm_models: LLMModels,
+    user_role: UserRole,
 ) -> None:
     """Shared logic: download file → LLM vision → FSM confirmation flow."""
     try:
@@ -324,7 +330,7 @@ async def _process_receipt(  # noqa: PLR0915
     except Exception:  # noqa: BLE001
         logger.exception("Failed to download file from Telegram")
         await message.answer(
-            "Не удалось загрузить файл. Попробуйте ещё раз.", reply_markup=get_main_menu()
+            "Не удалось загрузить файл. Попробуйте ещё раз.", reply_markup=get_main_menu(user_role)
         )
         return
 
@@ -337,12 +343,13 @@ async def _process_receipt(  # noqa: PLR0915
             logger.exception("Failed to convert PDF to images")
             await message.answer(
                 "Не удалось обработать PDF. Попробуйте ещё раз или отправьте фото чека.",
-                reply_markup=get_main_menu(),
+                reply_markup=get_main_menu(user_role),
             )
             return
         if not page_images:
             await message.answer(
-                "PDF не содержит страниц. Отправьте другой файл.", reply_markup=get_main_menu()
+                "PDF не содержит страниц. Отправьте другой файл.",
+                reply_markup=get_main_menu(user_role),
             )
             return
         llm_content = [BinaryContent(data=img, media_type=mt) for img, mt in page_images]
@@ -355,7 +362,7 @@ async def _process_receipt(  # noqa: PLR0915
         logger.exception("LLM receipt recognition failed")
         await message.answer(
             "Не удалось распознать чек. Попробуйте ещё раз или введите расход текстом.",
-            reply_markup=get_main_menu(),
+            reply_markup=get_main_menu(user_role),
         )
         return
 
@@ -391,7 +398,9 @@ async def handle_expense_photo(
     if project is None:
         return
     photo = message.photo[-1]  # type: ignore[index]
-    await _process_receipt(message, state, project, photo.file_id, "image/jpeg", llm_models)
+    await _process_receipt(
+        message, state, project, photo.file_id, "image/jpeg", llm_models, user_role
+    )
 
 
 @router.message(F.document, F.document.mime_type.func(lambda m: m in IMAGE_MIME_TYPES))
@@ -409,7 +418,7 @@ async def handle_expense_image_document(
     # F.document + mime_type filter guarantee both are present
     file_id: str = message.document.file_id  # type: ignore[union-attr]
     mime: str = message.document.mime_type  # type: ignore[union-attr,assignment]
-    await _process_receipt(message, state, project, file_id, mime, llm_models)
+    await _process_receipt(message, state, project, file_id, mime, llm_models, user_role)
 
 
 @router.message(F.document, F.document.mime_type == "application/pdf")
@@ -425,7 +434,9 @@ async def handle_expense_pdf_document(
     if project is None:
         return
     file_id: str = message.document.file_id  # type: ignore[union-attr]
-    await _process_receipt(message, state, project, file_id, "application/pdf", llm_models)
+    await _process_receipt(
+        message, state, project, file_id, "application/pdf", llm_models, user_role
+    )
 
 
 # ------------------------------------------------------------------
@@ -464,7 +475,7 @@ async def handle_expense_text(
         logger.exception("LLM expense parsing failed", user_text=text)
         await message.answer(
             "Не удалось распознать расход. Попробуйте ещё раз или переформулируйте.",
-            reply_markup=get_main_menu(),
+            reply_markup=get_main_menu(user_role),
         )
         return
 

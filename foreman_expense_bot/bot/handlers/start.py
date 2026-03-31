@@ -28,7 +28,7 @@ async def start_handler(
     else:
         text = await _helper_greeting(first_name, state, project_repo)
 
-    await message.answer(text, reply_markup=get_main_menu())
+    await message.answer(text, reply_markup=get_main_menu(user_role))
 
 
 async def _foreman_greeting(first_name: str, state: FSMContext, project_repo: ProjectRepo) -> str:
