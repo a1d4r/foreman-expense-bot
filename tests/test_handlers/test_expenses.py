@@ -919,6 +919,41 @@ async def test_helper_expense_recorded_with_helper_name(
     assert "Расход записан" in get_last_send_message(bot).text
 
 
+async def test_helper_no_active_project_no_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper sends text with no active project + no projects → neutral message without /new."""
+    project_repo.list_active.return_value = []
+    helper_user = User(id=HELPER_ID, is_bot=False, first_name="Иван")
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        await dp.feed_update(bot, make_message_update("ламинат 85000", helper_user))
+        mock_agent.run.assert_not_called()
+
+    last_msg = get_last_send_message(bot)
+    assert "Нет активных объектов" in last_msg.text
+    assert "/new" not in last_msg.text
+
+
+async def test_helper_no_active_project_with_projects_no_new_button(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper with no active project + projects exist → keyboard without 'New' button."""
+    p = make_project("ул. Ленина, 10")
+    project_repo.list_active.return_value = [p]
+    helper_user = User(id=HELPER_ID, is_bot=False, first_name="Иван")
+
+    with patch("foreman_expense_bot.bot.handlers.expenses.text_expense_agent") as mock_agent:
+        await dp.feed_update(bot, make_message_update("ламинат 85000", helper_user))
+        mock_agent.run.assert_not_called()
+
+    last_msg = get_last_send_message(bot)
+    assert isinstance(last_msg.reply_markup, InlineKeyboardMarkup)
+    buttons = [btn for row in last_msg.reply_markup.inline_keyboard for btn in row]
+    assert len(buttons) == 1
+    assert buttons[0].text == "ул. Ленина, 10"
+
+
 async def test_revoked_helper_blocked(
     dp: Dispatcher, bot: AsyncMock, helper_repo: AsyncMock
 ) -> None:

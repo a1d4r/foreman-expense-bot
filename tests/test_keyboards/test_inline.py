@@ -8,7 +8,9 @@ from foreman_expense_bot.bot.keyboards.inline import (
     TRANSFER_PURPOSES,
     CategoryCallback,
     ConfirmCallback,
+    CreateProjectCallback,
     HelperCallback,
+    ManageHelperCallback,
     PaymentMethodCallback,
     ProjectCallback,
     TransferPurposeCallback,
@@ -48,6 +50,24 @@ def test_project_list_keyboard() -> None:
 def test_project_list_empty() -> None:
     kb = get_project_list_keyboard([])
     assert kb.inline_keyboard == []
+
+
+def test_project_list_with_new_button() -> None:
+    projects = [_make_project("Адрес 1"), _make_project("Адрес 2")]
+    kb = get_project_list_keyboard(projects, show_new_button=True)
+    buttons = [btn for row in kb.inline_keyboard for btn in row]
+    assert len(buttons) == 3
+    assert buttons[0].text == "Адрес 1"
+    assert buttons[1].text == "Адрес 2"
+    assert buttons[2].text == "➕ Новый объект"
+
+
+def test_project_list_without_new_button() -> None:
+    projects = [_make_project("Адрес 1")]
+    kb = get_project_list_keyboard(projects, show_new_button=False)
+    buttons = [btn for row in kb.inline_keyboard for btn in row]
+    assert len(buttons) == 1
+    assert buttons[0].text == "Адрес 1"
 
 
 def test_project_callback_pack_unpack() -> None:
@@ -172,6 +192,18 @@ def test_helper_callback_roundtrip() -> None:
     unpacked = HelperCallback.unpack(cb.pack())
     assert unpacked.action == "revoke"
     assert unpacked.id == hid
+
+
+def test_manage_helper_callback_roundtrip() -> None:
+    cb = ManageHelperCallback(action="add")
+    unpacked = ManageHelperCallback.unpack(cb.pack())
+    assert unpacked.action == "add"
+
+
+def test_create_project_callback_roundtrip() -> None:
+    cb = CreateProjectCallback(action="new")
+    unpacked = CreateProjectCallback.unpack(cb.pack())
+    assert unpacked.action == "new"
 
 
 def test_expense_categories_derived_from_schema() -> None:

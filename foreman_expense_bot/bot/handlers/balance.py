@@ -13,6 +13,7 @@ from foreman_expense_bot.bot.handlers.utils import (
     resolve_active_project,
 )
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_BALANCE, get_main_menu
+from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.balance_service import BalanceService, ProjectBalance
@@ -27,11 +28,12 @@ async def balance_handler(
     state: FSMContext,
     project_repo: FromDishka[ProjectRepo],
     balance_service: FromDishka[BalanceService],
+    user_role: UserRole,
 ) -> None:
     """Show financial summary for the active project."""
     await clear_fsm_keep_project(state)
 
-    project = await resolve_active_project(message, state, project_repo)
+    project = await resolve_active_project(message, state, project_repo, user_role)
     if project is None:
         return
 

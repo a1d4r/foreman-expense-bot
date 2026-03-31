@@ -25,6 +25,7 @@ from foreman_expense_bot.bot.keyboards.main_menu import (
     BTN_TRANSFER,
     get_main_menu,
 )
+from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.expense import ExpenseStates
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
@@ -96,12 +97,12 @@ async def _cancel_expense(callback: CallbackQuery, state: FSMContext) -> None:
 
 
 async def _clear_stale_and_resolve(
-    message: Message, state: FSMContext, project_repo: ProjectRepo
+    message: Message, state: FSMContext, project_repo: ProjectRepo, user_role: UserRole
 ) -> Project | None:
     """Clear stale FSM state from abandoned flows, then resolve active project."""
     if await state.get_state() is not None:
         await clear_fsm_keep_project(state)
-    return await resolve_active_project(message, state, project_repo)
+    return await resolve_active_project(message, state, project_repo, user_role)
 
 
 # ------------------------------------------------------------------
@@ -383,9 +384,10 @@ async def handle_expense_photo(
     state: FSMContext,
     project_repo: FromDishka[ProjectRepo],
     llm_models: FromDishka[LLMModels],
+    user_role: UserRole,
 ) -> None:
     """Receive a compressed photo and parse it as a receipt."""
-    project = await _clear_stale_and_resolve(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo, user_role)
     if project is None:
         return
     photo = message.photo[-1]  # type: ignore[index]
@@ -398,9 +400,10 @@ async def handle_expense_image_document(
     state: FSMContext,
     project_repo: FromDishka[ProjectRepo],
     llm_models: FromDishka[LLMModels],
+    user_role: UserRole,
 ) -> None:
     """Receive an image sent as uncompressed file and parse it as a receipt."""
-    project = await _clear_stale_and_resolve(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo, user_role)
     if project is None:
         return
     # F.document + mime_type filter guarantee both are present
@@ -415,9 +418,10 @@ async def handle_expense_pdf_document(
     state: FSMContext,
     project_repo: FromDishka[ProjectRepo],
     llm_models: FromDishka[LLMModels],
+    user_role: UserRole,
 ) -> None:
     """Receive a PDF document and parse it as a receipt."""
-    project = await _clear_stale_and_resolve(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo, user_role)
     if project is None:
         return
     file_id: str = message.document.file_id  # type: ignore[union-attr]
@@ -435,6 +439,7 @@ async def handle_expense_text(
     state: FSMContext,
     project_repo: FromDishka[ProjectRepo],
     llm_models: FromDishka[LLMModels],
+    user_role: UserRole,
 ) -> None:
     """Parse a free-text message as an expense via LLM.
 
@@ -447,7 +452,7 @@ async def handle_expense_text(
     if not text or text in MENU_BUTTONS:
         return
 
-    project = await _clear_stale_and_resolve(message, state, project_repo)
+    project = await _clear_stale_and_resolve(message, state, project_repo, user_role)
     if project is None:
         return
 

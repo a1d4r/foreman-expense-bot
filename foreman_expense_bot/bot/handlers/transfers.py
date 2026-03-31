@@ -28,6 +28,7 @@ from foreman_expense_bot.bot.keyboards.main_menu import (
     BTN_TRANSFER,
     get_main_menu,
 )
+from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.transfer import TransferStates
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.transfer_service import TransferService
@@ -63,12 +64,12 @@ def _build_confirmation(amount: float, payment_method: str, purpose: str, addres
 @router.message(Command("transfer"))
 @router.message(F.text == BTN_TRANSFER)
 async def start_transfer(
-    message: Message, state: FSMContext, project_repo: FromDishka[ProjectRepo]
+    message: Message, state: FSMContext, project_repo: FromDishka[ProjectRepo], user_role: UserRole
 ) -> None:
     """Start the transfer recording flow."""
     await clear_fsm_keep_project(state)
 
-    project = await resolve_active_project(message, state, project_repo)
+    project = await resolve_active_project(message, state, project_repo, user_role)
     if project is None:
         return
 

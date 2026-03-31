@@ -10,6 +10,7 @@ from loguru import logger
 
 from foreman_expense_bot.bot.keyboards.inline import get_project_list_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
+from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.types import ProjectId
@@ -25,40 +26,46 @@ async def clear_fsm_keep_project(state: FSMContext) -> None:
 
 
 async def resolve_active_project(
-    message: Message, state: FSMContext, project_repo: ProjectRepo
+    message: Message, state: FSMContext, project_repo: ProjectRepo, user_role: UserRole
 ) -> Project | None:
     """Resolve the active project from FSM data. Returns None and replies on failure."""
     data = await state.get_data()
     active_project_id = data.get("active_project_id")
     if not active_project_id:
-        await _suggest_project_selection(message, project_repo)
+        await _suggest_project_selection(message, project_repo, user_role)
         return None
 
     try:
         project_id = ProjectId(uuid.UUID(active_project_id))
     except ValueError:
         logger.warning("Invalid active_project_id in FSM: {!r}", active_project_id)
-        await _suggest_project_selection(message, project_repo)
+        await _suggest_project_selection(message, project_repo, user_role)
         return None
 
     project = await project_repo.get_by_id(project_id)
     if project is None:
         logger.warning("Active project not found in DB: {}", active_project_id)
-        await _suggest_project_selection(message, project_repo)
+        await _suggest_project_selection(message, project_repo, user_role)
     return project
 
 
-async def _suggest_project_selection(message: Message, project_repo: ProjectRepo) -> None:
+async def _suggest_project_selection(
+    message: Message, project_repo: ProjectRepo, user_role: UserRole
+) -> None:
     """Show available projects as inline keyboard, or suggest /new if none exist."""
     projects = await project_repo.list_active()
+    is_foreman = user_role == UserRole.foreman
     if projects:
         await message.answer(
-            "Сначала выберите объект:", reply_markup=get_project_list_keyboard(projects)
+            "Сначала выберите объект:",
+            reply_markup=get_project_list_keyboard(projects, show_new_button=is_foreman),
         )
-    else:
+    elif is_foreman:
         await message.answer(
             "Нет активных объектов. Создайте первый: /new", reply_markup=get_main_menu()
         )
+    else:
+        await message.answer("Нет активных объектов.", reply_markup=get_main_menu())
 
 
 def parse_positive_amount(text: str) -> float | None:

@@ -688,3 +688,24 @@ Each entry: date, task ID, agent summary, status.
 - `tests/test_handlers/test_balance.py`: обновлён `test_balance_no_active_project` → /new
 - `make format && make lint && make test` — all green (301 passed)
 - **Status: done**
+
+### 2026-04-01 — TASK-040: Кнопка «Новый объект» в inline-клавиатуре проектов (только для прораба)
+- `foreman_expense_bot/bot/keyboards/inline.py`:
+  - Добавлен `CreateProjectCallback(prefix="create_project", action: Literal["new"])`
+  - `get_project_list_keyboard()` принимает `show_new_button: bool = False` — если True, добавляет кнопку «➕ Новый объект» внизу
+- `foreman_expense_bot/bot/handlers/objects.py`:
+  - `objects_handler()` передаёт `show_new_button=(user_role == foreman)` в клавиатуру
+  - Добавлен callback-хендлер `create_project_callback()` — по нажатию начинает FSM CreateProjectStates.waiting_address
+  - Защита: helper получает отказ при попытке нажать кнопку
+- `foreman_expense_bot/bot/handlers/utils.py`:
+  - `resolve_active_project()` и `_suggest_project_selection()` принимают `user_role: UserRole` для прокидывания в клавиатуру
+- `foreman_expense_bot/bot/handlers/expenses.py`, `balance.py`, `transfers.py`:
+  - Прокинут `user_role` через `_clear_stale_and_resolve()` / `resolve_active_project()`
+- Тесты (`tests/test_handlers/test_objects.py`):
+  - `test_foreman_sees_new_project_button`: прораб видит кнопку
+  - `test_helper_does_not_see_new_project_button`: помощник не видит
+  - `test_create_project_callback_starts_fsm`: нажатие → FSM waiting_address
+  - `test_create_project_callback_blocked_for_helper`: помощник → отказ
+  - Обновлён `test_objects_with_projects`: ожидает 4 кнопки (3 проекта + «Новый объект»)
+- `make format && make lint && make test` — all green (308 passed)
+- **Status: done**

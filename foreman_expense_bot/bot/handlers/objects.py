@@ -8,9 +8,15 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from dishka import FromDishka
 
-from foreman_expense_bot.bot.keyboards.inline import ProjectCallback, get_project_list_keyboard
+from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project
+from foreman_expense_bot.bot.keyboards.inline import (
+    CreateProjectCallback,
+    ProjectCallback,
+    get_project_list_keyboard,
+)
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
 from foreman_expense_bot.bot.middlewares.auth import UserRole
+from foreman_expense_bot.bot.states.project import CreateProjectStates
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.types import ProjectId
@@ -38,7 +44,11 @@ async def objects_handler(
             await message.answer("Объектов пока нет.")
         return
 
-    await message.answer("Выберите объект:", reply_markup=get_project_list_keyboard(projects))
+    is_foreman = user_role == UserRole.foreman
+    await message.answer(
+        "Выберите объект:",
+        reply_markup=get_project_list_keyboard(projects, show_new_button=is_foreman),
+    )
 
 
 # ------------------------------------------------------------------
@@ -71,6 +81,27 @@ async def select_project_callback(
 
     text = _build_project_info(project)
     await callback.message.edit_text(text)  # type: ignore[union-attr]
+
+
+# ------------------------------------------------------------------
+# Inline callback — create new project (foreman only)
+# ------------------------------------------------------------------
+
+
+@router.callback_query(CreateProjectCallback.filter(F.action == "new"))
+async def create_project_callback(
+    callback: CallbackQuery, state: FSMContext, user_role: UserRole
+) -> None:
+    """Start the project creation FSM flow from inline keyboard."""
+    await callback.answer()
+
+    if user_role != UserRole.foreman:
+        await callback.message.edit_text("Эта функция доступна только прорабу.")  # type: ignore[union-attr]
+        return
+
+    await clear_fsm_keep_project(state)
+    await state.set_state(CreateProjectStates.waiting_address)
+    await callback.message.edit_text("Введите адрес объекта:")  # type: ignore[union-attr]
 
 
 # ------------------------------------------------------------------

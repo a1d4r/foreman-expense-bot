@@ -69,22 +69,32 @@ class ManageHelperCallback(CallbackData, prefix="manage_helper"):
     action: Literal["add"]
 
 
+class CreateProjectCallback(CallbackData, prefix="create_project"):
+    action: Literal["new"]
+
+
 # --- Factory functions ---
 
 
-def get_project_list_keyboard(projects: Sequence[HasIdAndAddress]) -> InlineKeyboardMarkup:
+def get_project_list_keyboard(
+    projects: Sequence[HasIdAndAddress], *, show_new_button: bool = False
+) -> InlineKeyboardMarkup:
     """Inline keyboard with one button per project (address as text)."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=p.address,
-                    callback_data=ProjectCallback(action="select", id=str(p.id)).pack(),
-                )
-            ]
-            for p in projects
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                text=p.address, callback_data=ProjectCallback(action="select", id=str(p.id)).pack()
+            )
         ]
-    )
+        for p in projects
+    ]
+    if show_new_button:
+        rows.append([
+            InlineKeyboardButton(
+                text="➕ Новый объект", callback_data=CreateProjectCallback(action="new").pack()
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def get_category_keyboard() -> InlineKeyboardMarkup:

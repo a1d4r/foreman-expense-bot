@@ -8,8 +8,9 @@ from aiogram import Dispatcher
 from aiogram.methods import EditMessageText
 from aiogram.types import InlineKeyboardMarkup, User
 
-from foreman_expense_bot.bot.keyboards.inline import ProjectCallback
+from foreman_expense_bot.bot.keyboards.inline import CreateProjectCallback, ProjectCallback
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
+from foreman_expense_bot.bot.states.project import CreateProjectStates
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     HELPER_ID,
@@ -44,10 +45,11 @@ async def test_objects_with_projects(
     markup = msg.reply_markup
     assert isinstance(markup, InlineKeyboardMarkup)
     buttons = [btn for row in markup.inline_keyboard for btn in row]
-    assert len(buttons) == 3
+    assert len(buttons) == 4
     assert buttons[0].text == "ул. Ленина, 10"
     assert buttons[1].text == "ул. Пушкина, 5"
     assert buttons[2].text == "пр. Мира, 42"
+    assert buttons[3].text == "➕ Новый объект"
 
 
 async def test_objects_empty(dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock) -> None:
@@ -190,3 +192,74 @@ async def test_separate_active_projects(
     assert helper_data["active_project_id"] == str(project_a.id)
     assert foreman_data["active_project_id"] == str(project_b.id)
     assert helper_data["active_project_id"] != foreman_data["active_project_id"]
+
+
+# ------------------------------------------------------------------
+# "➕ Новый объект" button visibility
+# ------------------------------------------------------------------
+
+
+async def test_foreman_sees_new_project_button(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Foreman sees the '➕ Новый объект' button in the project list."""
+    project_repo.list_active.return_value = [make_project("ул. Ленина, 10")]
+
+    update = make_message_update("/objects", make_user(FOREMAN_ID))
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    markup = msg.reply_markup
+    assert isinstance(markup, InlineKeyboardMarkup)
+    buttons = [btn for row in markup.inline_keyboard for btn in row]
+    assert len(buttons) == 2
+    assert buttons[-1].text == "➕ Новый объект"
+
+
+async def test_helper_does_not_see_new_project_button(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper does NOT see the '➕ Новый объект' button."""
+    project_repo.list_active.return_value = [make_project("ул. Ленина, 10")]
+
+    update = make_message_update("/objects", make_user(HELPER_ID))
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    markup = msg.reply_markup
+    assert isinstance(markup, InlineKeyboardMarkup)
+    buttons = [btn for row in markup.inline_keyboard for btn in row]
+    assert len(buttons) == 1
+    assert buttons[0].text == "ул. Ленина, 10"
+
+
+# ------------------------------------------------------------------
+# "➕ Новый объект" callback — start FSM
+# ------------------------------------------------------------------
+
+
+async def test_create_project_callback_starts_fsm(dp: Dispatcher, bot: AsyncMock) -> None:
+    """Foreman clicking '➕ Новый объект' enters CreateProjectStates.waiting_address."""
+    user = make_user(FOREMAN_ID)
+    cb_data = CreateProjectCallback(action="new").pack()
+    update = make_callback_update(cb_data, user)
+    await dp.feed_update(bot, update)
+
+    last_call = bot.call_args_list[-1].args[0]
+    assert isinstance(last_call, EditMessageText)
+    assert "адрес" in last_call.text.lower()
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() == CreateProjectStates.waiting_address
+
+
+async def test_create_project_callback_blocked_for_helper(dp: Dispatcher, bot: AsyncMock) -> None:
+    """Helper clicking '➕ Новый объект' is denied."""
+    user = make_user(HELPER_ID)
+    cb_data = CreateProjectCallback(action="new").pack()
+    update = make_callback_update(cb_data, user)
+    await dp.feed_update(bot, update)
+
+    last_call = bot.call_args_list[-1].args[0]
+    assert isinstance(last_call, EditMessageText)
+    assert "только прорабу" in last_call.text
