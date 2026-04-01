@@ -24,10 +24,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Copy the project into the image
 COPY . /app
 
-# Install the project itself
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev
-
 
 ################################
 # DEVELOPMENT
@@ -75,6 +71,9 @@ FROM python:3.14-slim-bookworm AS production
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# Create non-root user
+RUN groupadd --system app && useradd --system --gid app --create-home app
+
 # Copy the application from the builder
 COPY --from=builder --chown=app:app /app /app
 
@@ -82,4 +81,6 @@ COPY --from=builder --chown=app:app /app /app
 ENV PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
+USER app
+
 CMD ["python", "-m", "foreman_expense_bot.bot.main"]

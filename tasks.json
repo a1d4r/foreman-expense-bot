@@ -834,7 +834,7 @@
     {
       "id": "TASK-032",
       "category": "infrastructure",
-      "priority": "medium",
+      "priority": "high",
       "description": "Конфигурация Coolify + финальный Dockerfile",
       "acceptance_criteria": [
         "Dockerfile: multi-stage (builder → production), копирует foreman_expense_bot/, alembic/",
@@ -853,7 +853,7 @@
         "TASK-004",
         "TASK-008"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "TASK-033",

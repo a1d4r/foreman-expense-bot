@@ -752,3 +752,24 @@ Each entry: date, task ID, agent summary, status.
 - `pyproject.toml`: `filterwarnings` дополнен `ignore::logfire._internal.config.LogfireNotConfiguredWarning`
 - `make format && make lint && make test` — all green (321 passed)
 - **Status: done**
+
+---
+
+### 2026-04-01 — TASK-032: Конфигурация Coolify + финальный Dockerfile
+- **Dockerfile (production stage)**:
+  - Создан non-root user `app` (`groupadd --system app && useradd --system --gid app`)
+  - CMD: `sh -c "alembic upgrade head && exec python -m foreman_expense_bot.bot.main"` — миграции перед стартом
+  - `USER app` — контейнер работает от непривилегированного пользователя
+  - Убран `UV_PYTHON_DOWNLOADS=0` из builder и development стейджей — исправлена ошибка сборки при несовпадении patch-версии Python в образе и uv.lock
+- **docker-compose.yml**:
+  - `restart: unless-stopped` для db, redis, bot
+  - `environment` overrides для bot: `DATABASE_URL` и `REDIS_URL` с внутренними Docker-хостнеймами (`db:5432`, `redis:6379`)
+- **README.md**: переписан с нуля — локальная разработка, Docker-запуск, деплой через Coolify (подключение GitHub, настройка сборки, переменные окружения, БД/Redis)
+- **Ревью и исправления:**
+  - `.dockerignore` переписан с нуля — исключены `.git/`, `tests/`, `*.md`, `tasks.json`, `Makefile`, `.env*`
+  - Production: selective COPY вместо `COPY /app` — только `.venv`, `foreman_expense_bot/`, `migrations/`, `alembic.ini`, `pyproject.toml`
+  - CMD убран `alembic upgrade head` — миграции через Coolify Pre Deploy Command
+  - README: добавлен шаг `cp .env.example .env`, `TIMEZONE` в таблицу env vars, health check отключение, Pre Deploy Command секция
+- `docker compose --profile app build` — образ собирается без ошибок
+- `make format && make lint && make test` — all green (321 passed)
+- **Status: done**

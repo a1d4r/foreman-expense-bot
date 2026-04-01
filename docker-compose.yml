@@ -2,6 +2,7 @@ services:
   db:
     image: postgres:18-alpine
     profiles: [infra, app]
+    restart: unless-stopped
     environment:
       POSTGRES_DB: foreman_bot
       POSTGRES_USER: bot
@@ -19,6 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     profiles: [infra, app]
+    restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6381}:6379"
     healthcheck:
@@ -33,7 +35,11 @@ services:
       dockerfile: Dockerfile
       target: production
     profiles: [app]
+    restart: unless-stopped
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://bot:password@db:5432/foreman_bot
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       db:
         condition: service_healthy

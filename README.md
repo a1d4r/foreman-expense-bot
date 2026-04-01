@@ -1,176 +1,115 @@
-# foreman expense bot
+# Foreman Expense Bot
 
-## Installation
+Telegram-бот для учёта расходов прораба. Прораб отправляет текст/фото чека/PDF — бот распознаёт, категоризирует и записывает в Google Таблицу объекта.
 
-1. Clone `git` repo:
-
-```bash
-git clone https://github.com/username/foreman-expense-bot.git
-cd foreman-expense-bot
-```
-
-2. If you don't have `uv` installed run:
+## Локальная разработка
 
 ```bash
-make uv-download
-```
+# Инфраструктура (PostgreSQL + Redis)
+docker compose --profile infra up -d
 
-3. Initialize uv and install `pre-commit` hooks:
-
-```bash
+# Установка зависимостей
 make install
-make pre-commit-install
+
+# Конфигурация — заполнить переменные окружения
+cp .env.example .env
+
+# Миграции
+uv run alembic upgrade head
+
+# Запуск бота
+uv run python -m foreman_expense_bot.bot.main
 ```
 
-4. Run formatters, linters, and tests. Make sure there is no errors.
+## Команды разработки
 
 ```bash
-make format lint test
+make format                        # Форматирование (ruff format + ruff check --fix-only)
+make lint                          # Линтинг (ruff check + ruff format --check + mypy + deptry)
+make test                          # Тесты (pytest + coverage)
+
+uv run alembic revision --autogenerate -m "description"  # Новая миграция
+uv run alembic upgrade head                              # Применить миграции
 ```
 
-### Makefile usage
-
-[`Makefile`](%7B%7B%20cookiecutter.project_name.lower().replace('%20',%20'-')%20%7D%7D/Makefile)
-contains a lot of functions
-for faster development.
-
-<details>
-<summary>1. Download uv</summary>
-<p>
-
-To download and install uv run:
+## Локальный запуск через Docker
 
 ```bash
-make uv-install
+# Собрать и запустить бот + БД + Redis
+docker compose --profile app up -d --build
 ```
 
-</p>
-</details>
+Bot-сервис автоматически:
+1. Ждёт готовности PostgreSQL и Redis (healthcheck)
+2. Запускает бота
 
-<details>
-<summary>2. Install all dependencies and pre-commit hooks</summary>
-<p>
+Миграции запускать отдельно перед стартом: `docker compose exec bot alembic upgrade head`.
 
-Install requirements:
+Переменные `DATABASE_URL` и `REDIS_URL` переопределяются в `docker-compose.yml` для внутренней Docker-сети. Остальные переменные берутся из `.env` (см. `.env.example`).
 
-```bash
-make install
+## Деплой через Coolify
+
+### 1. Подключение репозитория
+
+- В Coolify создать новое приложение (Application)
+- Источник: GitHub — выбрать репозиторий `foreman-expense-bot`
+- Branch: `main`
+- Build Pack: **Dockerfile**
+- Dockerfile Location: `/Dockerfile` (по умолчанию)
+
+### 2. Настройка сборки
+
+- Docker Build Target: **production**
+- Health Check: отключить (бот использует long polling, входящий HTTP-порт отсутствует)
+
+### 3. Переменные окружения
+
+В разделе Environment Variables добавить все переменные из `.env.example`:
+
+| Переменная | Описание |
+|---|---|
+| `BOT_TOKEN` | Telegram Bot API token |
+| `DATABASE_URL` | `postgresql+asyncpg://user:pass@host:5432/db` |
+| `REDIS_URL` | `redis://host:6379/0` |
+| `GOOGLE_CLIENT_ID` | OAuth2 Desktop app client ID |
+| `GOOGLE_CLIENT_SECRET` | OAuth2 client secret |
+| `GOOGLE_REFRESH_TOKEN` | Refresh token (через `scripts/google_oauth.py`) |
+| `GOOGLE_DRIVE_ROOT_FOLDER_ID` | ID корневой папки Google Drive |
+| `LLM_VISION_MODEL` | Модель для фото/PDF (`openai/gpt-4.1-mini`) |
+| `LLM_VISION_BASE_URL` | Base URL прокси для vision-модели |
+| `LLM_VISION_API_KEY` | API-ключ для vision-модели |
+| `LLM_TEXT_MODEL` | Модель для текста (`openai/gpt-4.1-nano`) |
+| `LLM_TEXT_BASE_URL` | Base URL прокси для текстовой модели |
+| `LLM_TEXT_API_KEY` | API-ключ для текстовой модели |
+| `FOREMAN_TELEGRAM_IDS` | JSON-массив Telegram ID прорабов |
+| `LOG_LEVEL` | Уровень логирования (`INFO`) |
+| `LOG_FORMAT` | Формат логов (`json` для production) |
+| `TIMEZONE` | Часовой пояс для дат (`Europe/Moscow`) |
+| `LOGFIRE_TOKEN` | Токен Pydantic Logfire (опционально) |
+| `LOGFIRE_SERVICE_NAME` | Имя сервиса в Logfire |
+| `LOGFIRE_ENVIRONMENT` | Окружение (`production`) |
+
+### 4. База данных и Redis
+
+PostgreSQL и Redis можно развернуть:
+- Как отдельные сервисы в Coolify
+- Как внешние managed-сервисы
+
+`DATABASE_URL` и `REDIS_URL` должны указывать на доступные из контейнера хосты.
+
+### 5. Pre Deploy Command
+
+В настройках приложения Coolify задать Pre Deploy Command:
+
+```
+alembic upgrade head
 ```
 
-Pre-commit hooks coulb be installed after `git init` via
+Миграции выполнятся перед стартом контейнера при каждом деплое.
 
-```bash
-make pre-commit-install
-```
+### 6. Деплой
 
-</p>
-</details>
-
-<details>
-<summary>3. Codestyle</summary>
-<p>
-
-Automatic formatting uses `ruff` formatter
-
-```bash
-make codestyle
-
-# or use synonym
-make format
-```
-
-Codestyle checks only, without rewriting files:
-
-```bash
-make check-codestyle
-```
-
-Update all libraries to the latest version using one command
-
-```bash
-make update
-```
-
-</p>
-</details>
-
-<details>
-<summary>4. Code security</summary>
-<p>
-
-This command identifies security issues with `Safety`
-
-```bash
-make check-safety
-```
-
-</p>
-</details>
-
-<details>
-<summary>5. Type checks</summary>
-<p>
-
-Run `mypy` static type checker
-
-```bash
-make mypy
-```
-
-</p>
-</details>
-
-<details>
-<summary>6. Tests with coverage</summary>
-<p>
-
-Run `pytest`
-
-```bash
-make test
-```
-
-</p>
-</details>
-
-<details>
-<summary>7. All linters</summary>
-<p>
-
-Of course there is a command to ~~rule~~ run all linters in one:
-
-```bash
-make lint
-```
-
-</p>
-</details>
-
-<details>
-<summary>8. Docker</summary>
-<p>
-
-Run with docker compose
-
-```bash
-make docker-up
-```
-
-</p>
-</details>
-
-<details>
-<summary>9. Cleanup</summary>
-<p>
-Delete cache and build files:
-
-```bash
-make cleanup
-```
-
-</p>
-</details>
-
-## Credits
-
-This project was generated with [`python-package-template`](https://github.com/a1d4r/python-package-template)
+При каждом пуше в `main` Coolify автоматически:
+1. Собирает Docker-образ (multi-stage: builder -> production)
+2. Выполняет Pre Deploy Command (миграции)
+3. Запускает контейнер с ботом
