@@ -730,3 +730,25 @@ Each entry: date, task ID, agent summary, status.
   - `tests/test_handlers/test_helpers.py`: 2 новых теста — кнопка показывает список (прораб), кнопка отклоняется (помощник)
 - `make format && make lint && make test` — all green (321 passed)
 - **Status: done**
+
+---
+
+## 2026-04-01 — TASK-042: Интеграция Pydantic Logfire
+
+### Что сделано
+- Установлен `logfire[sqlalchemy,asyncpg,redis,aiohttp,httpx]` v4.30.0
+- `config.py`: добавлены поля `logfire_token`, `logfire_service_name`, `logfire_environment`
+- Создан `foreman_expense_bot/observability.py`:
+  - `setup_observability(settings)` — `logfire.configure(send_to_logfire='if-token-present')`
+  - Инструментация: `instrument_pydantic_ai()`, `instrument_sqlalchemy()`, `instrument_asyncpg()`, `instrument_redis()`, `instrument_aiohttp_client()`, `instrument_httpx()`
+  - Loguru → Logfire: `logger.add(logfire.loguru_handler())` — существующие loguru-логи попадают в Logfire
+- `bot/main.py`: вызов `setup_observability(settings)` после `setup_logging()`, до создания бота
+- Сервисы обёрнуты в `logfire.span()`:
+  - `ProjectService.create_project()` — span "Creating project"
+  - `ExpenseService.record_text_expense()` — span "Recording text expense"
+  - `ExpenseService.record_receipt_expense()` — span "Recording receipt expense"
+  - `TransferService.record_transfer()` — span "Recording transfer"
+- `.env.example` и `.env.test` обновлены с `LOGFIRE_TOKEN=`
+- `pyproject.toml`: `filterwarnings` дополнен `ignore::logfire._internal.config.LogfireNotConfiguredWarning`
+- `make format && make lint && make test` — all green (321 passed)
+- **Status: done**

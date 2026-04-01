@@ -31,6 +31,9 @@ class Settings(BaseSettings):
         "INFO"
     )
     log_format: Literal["text", "json"] = "text"
+    logfire_token: str | None = None
+    logfire_service_name: str = "foreman-expense-bot"
+    logfire_environment: str = "development"
 
 
 @lru_cache(maxsize=1)

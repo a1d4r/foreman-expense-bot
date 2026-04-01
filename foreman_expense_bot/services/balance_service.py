@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+import logfire
+
 from foreman_expense_bot.services.sheets.client import SheetsClient
 
 _SUMMARY_RANGE = "Сводка!B3:C13"
@@ -39,25 +41,26 @@ class BalanceService:
 
         Raises on Sheets API errors — callers decide how to handle.
         """
-        values = await self._sheets_client.get_values(spreadsheet_id, _SUMMARY_RANGE)
+        with logfire.span("Getting balance", spreadsheet_id=spreadsheet_id):
+            values = await self._sheets_client.get_values(spreadsheet_id, _SUMMARY_RANGE)
 
-        transferred = _parse_decimal(values, row=0, col=0)
-        spent = _parse_decimal(values, row=1, col=0)
-        balance = _parse_decimal(values, row=2, col=0)
+            transferred = _parse_decimal(values, row=0, col=0)
+            spent = _parse_decimal(values, row=1, col=0)
+            balance = _parse_decimal(values, row=2, col=0)
 
-        # Rows 10-13 in sheet → indices 7-10 in the B3:C13 slice
-        categories = [
-            CategoryBreakdown(
-                category=name,
-                amount=_parse_decimal(values, row=7 + i, col=0),
-                percent=_parse_float(values, row=7 + i, col=1),
+            # Rows 10-13 in sheet → indices 7-10 in the B3:C13 slice
+            categories = [
+                CategoryBreakdown(
+                    category=name,
+                    amount=_parse_decimal(values, row=7 + i, col=0),
+                    percent=_parse_float(values, row=7 + i, col=1),
+                )
+                for i, name in enumerate(_CATEGORIES)
+            ]
+
+            return ProjectBalance(
+                transferred=transferred, spent=spent, balance=balance, categories=categories
             )
-            for i, name in enumerate(_CATEGORIES)
-        ]
-
-        return ProjectBalance(
-            transferred=transferred, spent=spent, balance=balance, categories=categories
-        )
 
 
 def _cell(values: list[list[object]], row: int, col: int) -> object | None:

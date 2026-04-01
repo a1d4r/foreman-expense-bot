@@ -20,11 +20,13 @@ from foreman_expense_bot.bot.middlewares import AuthMiddleware
 from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.di import create_container
 from foreman_expense_bot.logging import setup_logging
+from foreman_expense_bot.observability import setup_observability
 
 
 async def main() -> None:
     settings = get_settings()
     setup_logging(settings)
+    setup_observability(settings)
 
     logger.info("Starting bot")
 

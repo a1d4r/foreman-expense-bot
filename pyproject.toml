@@ -11,6 +11,7 @@ dependencies = [
     "asyncpg>=0.31.0",
     "dishka>=1.9.1",
     "email-validator>=2.3.0",
+    "logfire[aiohttp,asyncpg,httpx,redis,sqlalchemy]>=4.30.0",
     "loguru>=0.7.3",
     "pydantic>=2.12.5",
     "pydantic-ai>=1.73.0",
@@ -76,7 +77,12 @@ warn_untyped_fields = true
 # https://docs.pytest.org/en/latest/reference/reference.html#ini-options-ref
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-filterwarnings = ["error", "ignore::DeprecationWarning", "ignore::ImportWarning"]
+filterwarnings = [
+  "error",
+  "ignore::DeprecationWarning",
+  "ignore::ImportWarning",
+  "ignore::logfire._internal.config.LogfireNotConfiguredWarning",
+]
 testpaths = ["foreman_expense_bot", "tests"]
 xfail_strict = true
 
