@@ -16,6 +16,7 @@ from foreman_expense_bot.bot.keyboards.main_menu import (
     BTN_OBJECTS,
     BTN_TRANSFER,
 )
+from foreman_expense_bot.bot.states.project import CreateProjectStates
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     HELPER_ID,
@@ -175,3 +176,54 @@ async def test_helper_start_with_active_project(
     msg = _get_send_message(bot)
     assert "помощник" in msg.text
     assert "Гагарина" in msg.text
+
+
+# ------------------------------------------------------------------
+# /start clears stale FSM state
+# ------------------------------------------------------------------
+
+
+async def test_start_clears_fsm_state(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """/start during an active FSM flow clears the state."""
+    project_repo.list_active.return_value = []
+
+    user = make_user(FOREMAN_ID)
+
+    # Start /new to enter FSM
+    await dp.feed_update(bot, make_message_update("/new", user))
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() == CreateProjectStates.waiting_address
+
+    # /start should clear FSM
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update("/start", user))
+
+    assert await state.get_state() is None
+    msg = _get_send_message(bot)
+    assert "Привет" in msg.text
+
+
+async def test_start_clears_fsm_preserves_active_project(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """/start clears FSM state but preserves active_project_id."""
+    project = make_project("ул. Тестовая, 1")
+    project_repo.get_by_id.return_value = project
+
+    user = make_user(FOREMAN_ID)
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.update_data(active_project_id=str(project.id))
+
+    # Enter FSM state
+    await dp.feed_update(bot, make_message_update("/new", user))
+    assert await state.get_state() == CreateProjectStates.waiting_address
+
+    # /start should clear FSM state but keep active_project_id
+    bot.reset_mock()
+    await dp.feed_update(bot, make_message_update("/start", user))
+
+    assert await state.get_state() is None
+    data = await state.get_data()
+    assert data["active_project_id"] == str(project.id)

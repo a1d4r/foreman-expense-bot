@@ -45,9 +45,10 @@ router = Router(name="objects")
 @router.message(Command("objects"))
 @router.message(F.text == BTN_OBJECTS)
 async def objects_handler(
-    message: Message, project_repo: FromDishka[ProjectRepo], user_role: UserRole
+    message: Message, state: FSMContext, project_repo: FromDishka[ProjectRepo], user_role: UserRole
 ) -> None:
     """Show active projects as inline buttons for selection."""
+    await clear_fsm_keep_project(state)
     projects = await project_repo.list_active()
 
     if not projects:

@@ -10,6 +10,7 @@ from loguru import logger
 from foreman_expense_bot.bot.handlers.utils import (
     clear_fsm_keep_project,
     format_amount,
+    is_fsm_interrupt,
     parse_positive_amount,
     resolve_active_project,
 )
@@ -21,7 +22,7 @@ from foreman_expense_bot.bot.keyboards.inline import (
     get_payment_method_keyboard,
     get_transfer_purpose_keyboard,
 )
-from foreman_expense_bot.bot.keyboards.main_menu import BTN_TRANSFER, MENU_BUTTONS, get_main_menu
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_TRANSFER, get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.transfer import TransferStates
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
@@ -81,12 +82,12 @@ async def start_transfer(
 @router.message(TransferStates.waiting_amount, F.text)
 async def handle_amount(message: Message, state: FSMContext, user_role: UserRole) -> None:
     """Receive and validate the transfer amount."""
-    text = (message.text or "").strip()
-    if text in MENU_BUTTONS:
+    if is_fsm_interrupt(message.text):
         await clear_fsm_keep_project(state)
         await message.answer("Ввод перевода отменён.", reply_markup=get_main_menu(user_role))
         return
 
+    text = (message.text or "").strip()
     amount = parse_positive_amount(text)
     if amount is None:
         await message.answer("Введите корректную сумму (число больше 0):")

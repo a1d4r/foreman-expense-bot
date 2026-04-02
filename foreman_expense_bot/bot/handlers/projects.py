@@ -8,7 +8,7 @@ from dishka import FromDishka
 from email_validator import EmailNotValidError, validate_email
 from loguru import logger
 
-from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project
+from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project, is_fsm_interrupt
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback, get_skip_keyboard
 from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
@@ -42,8 +42,12 @@ async def new_project_handler(message: Message, state: FSMContext, user_role: Us
 
 
 @router.message(CreateProjectStates.waiting_address, F.text)
-async def address_entered(message: Message, state: FSMContext) -> None:
+async def address_entered(message: Message, state: FSMContext, user_role: UserRole) -> None:
     """Save address, ask for client name."""
+    if is_fsm_interrupt(message.text):
+        await clear_fsm_keep_project(state)
+        await message.answer("Создание объекта отменено.", reply_markup=get_main_menu(user_role))
+        return
     await state.update_data(address=message.text)
     await state.set_state(CreateProjectStates.waiting_client_name)
     await message.answer(
@@ -57,8 +61,12 @@ async def address_entered(message: Message, state: FSMContext) -> None:
 
 
 @router.message(CreateProjectStates.waiting_client_name, F.text)
-async def client_name_entered(message: Message, state: FSMContext) -> None:
+async def client_name_entered(message: Message, state: FSMContext, user_role: UserRole) -> None:
     """Save client name, ask for email."""
+    if is_fsm_interrupt(message.text):
+        await clear_fsm_keep_project(state)
+        await message.answer("Создание объекта отменено.", reply_markup=get_main_menu(user_role))
+        return
     await state.update_data(client_name=message.text)
     await state.set_state(CreateProjectStates.waiting_client_email)
     await message.answer(
@@ -93,6 +101,10 @@ async def client_email_entered(
     user_role: UserRole,
 ) -> None:
     """Save client email and create the project."""
+    if is_fsm_interrupt(message.text):
+        await clear_fsm_keep_project(state)
+        await message.answer("Создание объекта отменено.", reply_markup=get_main_menu(user_role))
+        return
     try:
         info = validate_email((message.text or "").strip(), check_deliverability=False)
     except EmailNotValidError:

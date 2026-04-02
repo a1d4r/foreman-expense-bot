@@ -2,9 +2,13 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from aiogram import Dispatcher
+from aiogram.types import ReplyKeyboardMarkup
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_BALANCE, BTN_EXPENSE, BTN_OBJECTS
 from foreman_expense_bot.bot.states.project import CreateProjectStates
 from foreman_expense_bot.services.google_errors import GoogleAPIError
 from tests.test_handlers.conftest import (
@@ -239,3 +243,133 @@ async def test_new_preserves_active_project_id(dp: Dispatcher, bot: AsyncMock) -
 
     data = await state.get_data()
     assert data["active_project_id"] == "old-id"
+
+
+# ------------------------------------------------------------------
+# Corner: menu button / command cancels project creation FSM
+# ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("menu_text", [BTN_EXPENSE, BTN_OBJECTS, BTN_BALANCE])
+async def test_new_menu_button_cancels_at_address(
+    dp: Dispatcher, bot: AsyncMock, menu_text: str
+) -> None:
+    """Menu button during waiting_address cancels flow and clears FSM."""
+    user = make_user(FOREMAN_ID)
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update(menu_text, user))
+
+    msg = get_last_send_message(bot)
+    assert "отменено" in msg.text.lower()
+    assert isinstance(msg.reply_markup, ReplyKeyboardMarkup)
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() is None
+
+
+@pytest.mark.parametrize("menu_text", [BTN_EXPENSE, BTN_OBJECTS, BTN_BALANCE])
+async def test_new_menu_button_cancels_at_client_name(
+    dp: Dispatcher, bot: AsyncMock, menu_text: str
+) -> None:
+    """Menu button during waiting_client_name cancels flow and clears FSM."""
+    user = make_user(FOREMAN_ID)
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    await dp.feed_update(bot, make_message_update("ул. Тестовая, 1", user))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update(menu_text, user))
+
+    msg = get_last_send_message(bot)
+    assert "отменено" in msg.text.lower()
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() is None
+
+
+@pytest.mark.parametrize("menu_text", [BTN_EXPENSE, BTN_OBJECTS, BTN_BALANCE])
+async def test_new_menu_button_cancels_at_client_email(
+    dp: Dispatcher, bot: AsyncMock, menu_text: str
+) -> None:
+    """Menu button during waiting_client_email cancels flow and clears FSM."""
+    user = make_user(FOREMAN_ID)
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    await dp.feed_update(bot, make_message_update("ул. Тестовая, 1", user))
+    await dp.feed_update(bot, make_message_update("Иванов", user))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update(menu_text, user))
+
+    msg = get_last_send_message(bot)
+    assert "отменено" in msg.text.lower()
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() is None
+
+
+async def test_new_command_cancels_at_address(dp: Dispatcher, bot: AsyncMock) -> None:
+    """Sending a command during waiting_address cancels flow."""
+    user = make_user(FOREMAN_ID)
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update("/objects", user))
+
+    msg = get_last_send_message(bot)
+    assert "отменено" in msg.text.lower()
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() is None
+
+
+async def test_new_command_cancels_at_client_name(dp: Dispatcher, bot: AsyncMock) -> None:
+    """Sending a command during waiting_client_name cancels flow."""
+    user = make_user(FOREMAN_ID)
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    await dp.feed_update(bot, make_message_update("ул. Тестовая, 1", user))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update("/objects", user))
+
+    msg = get_last_send_message(bot)
+    assert "отменено" in msg.text.lower()
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() is None
+
+
+async def test_new_command_cancels_at_client_email(dp: Dispatcher, bot: AsyncMock) -> None:
+    """Sending a command during waiting_client_email cancels flow."""
+    user = make_user(FOREMAN_ID)
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    await dp.feed_update(bot, make_message_update("ул. Тестовая, 1", user))
+    await dp.feed_update(bot, make_message_update("Иванов", user))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update("/objects", user))
+
+    msg = get_last_send_message(bot)
+    assert "отменено" in msg.text.lower()
+
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    assert await state.get_state() is None
+
+
+async def test_new_menu_button_preserves_active_project_id(dp: Dispatcher, bot: AsyncMock) -> None:
+    """Cancelling via menu button preserves active_project_id."""
+    user = make_user(FOREMAN_ID)
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.update_data(active_project_id="existing-id")
+
+    await dp.feed_update(bot, make_message_update("/new", user))
+    await dp.feed_update(bot, make_message_update(BTN_EXPENSE, user))
+
+    data = await state.get_data()
+    assert data["active_project_id"] == "existing-id"

@@ -8,6 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 from dishka import FromDishka
 
+from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project
 from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
@@ -21,6 +22,7 @@ async def start_handler(
     message: Message, state: FSMContext, user_role: UserRole, project_repo: FromDishka[ProjectRepo]
 ) -> None:
     """Greet the user and show the main menu."""
+    await clear_fsm_keep_project(state)
     first_name = message.from_user.first_name if message.from_user else ""
 
     if user_role == UserRole.foreman:

@@ -9,14 +9,14 @@ from aiogram.types import CallbackQuery, Message, MessageOriginUser
 from dishka import FromDishka
 from loguru import logger
 
-from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project
+from foreman_expense_bot.bot.handlers.utils import clear_fsm_keep_project, is_fsm_interrupt
 from foreman_expense_bot.bot.keyboards.inline import (
     HelperCallback,
     ManageHelperCallback,
     get_helper_list_keyboard,
     helper_label,
 )
-from foreman_expense_bot.bot.keyboards.main_menu import BTN_HELPERS
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_HELPERS, get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.helpers import AddHelperStates
 from foreman_expense_bot.repositories.exceptions import (
@@ -152,7 +152,13 @@ async def handle_forwarded_message(
 
 
 @router.message(AddHelperStates.waiting_forward)
-async def handle_invalid_input(message: Message) -> None:
+async def handle_invalid_input(message: Message, state: FSMContext, user_role: UserRole) -> None:
+    if is_fsm_interrupt(message.text):
+        await clear_fsm_keep_project(state)
+        await message.answer(
+            "Добавление помощника отменено.", reply_markup=get_main_menu(user_role)
+        )
+        return
     await message.answer("Перешлите сообщение от помощника.\nДля отмены — /cancel")
 
 

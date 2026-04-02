@@ -10,7 +10,7 @@ from aiogram import Dispatcher
 from aiogram.types import InlineKeyboardMarkup, User
 
 from foreman_expense_bot.bot.keyboards.inline import HelperCallback, ManageHelperCallback
-from foreman_expense_bot.bot.keyboards.main_menu import BTN_HELPERS
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_BALANCE, BTN_EXPENSE, BTN_HELPERS
 from foreman_expense_bot.models.helper import Helper
 from foreman_expense_bot.repositories.exceptions import HelperAlreadyActiveError
 from foreman_expense_bot.types import HelperId, TelegramId
@@ -378,3 +378,82 @@ async def test_helpers_button_denied_for_helper(
 
     last = get_last_send_message(bot)
     assert "только прорабу" in last.text.lower()
+
+
+# ------------------------------------------------------------------
+# Corner: menu button cancels add-helper flow
+# ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("menu_text", [BTN_EXPENSE, BTN_BALANCE])
+async def test_menu_button_cancels_add_helper(
+    dp: Dispatcher, bot: AsyncMock, foreman: User, helper_repo: AsyncMock, menu_text: str
+) -> None:
+    """Menu button during add-helper flow cancels and clears FSM.
+
+    Only buttons handled by routers AFTER helpers_router reach handle_invalid_input.
+    BTN_EXPENSE (expenses_router) and BTN_BALANCE (balance_router) are included after helpers.
+    """
+    helper_repo.list_active.return_value = []
+
+    # Start add flow
+    await dp.feed_update(bot, make_message_update("/helpers", foreman))
+    bot.reset_mock()
+    cb_data = ManageHelperCallback(action="add").pack()
+    await dp.feed_update(bot, make_callback_update(cb_data, foreman))
+    bot.reset_mock()
+
+    # Press a menu button
+    await dp.feed_update(bot, make_message_update(menu_text, foreman))
+
+    last = get_last_send_message(bot)
+    assert "отменено" in last.text.lower()
+
+    state = dp.fsm.get_context(bot, foreman.id, foreman.id)
+    assert await state.get_state() is None
+
+
+async def test_menu_button_cancels_add_helper_preserves_active_project(
+    dp: Dispatcher, bot: AsyncMock, foreman: User, helper_repo: AsyncMock
+) -> None:
+    """Cancelling add-helper via menu button preserves active_project_id."""
+    helper_repo.list_active.return_value = []
+
+    state = dp.fsm.get_context(bot, foreman.id, foreman.id)
+    await state.update_data(active_project_id="existing-id")
+
+    await dp.feed_update(bot, make_message_update("/helpers", foreman))
+    bot.reset_mock()
+    cb_data = ManageHelperCallback(action="add").pack()
+    await dp.feed_update(bot, make_callback_update(cb_data, foreman))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update(BTN_EXPENSE, foreman))
+
+    data = await state.get_data()
+    assert data["active_project_id"] == "existing-id"
+
+
+async def test_command_cancels_add_helper(
+    dp: Dispatcher, bot: AsyncMock, foreman: User, helper_repo: AsyncMock
+) -> None:
+    """Command during add-helper flow cancels and clears FSM.
+
+    /balance is in balance_router (included after helpers_router),
+    so it reaches handle_invalid_input.
+    """
+    helper_repo.list_active.return_value = []
+
+    await dp.feed_update(bot, make_message_update("/helpers", foreman))
+    bot.reset_mock()
+    cb_data = ManageHelperCallback(action="add").pack()
+    await dp.feed_update(bot, make_callback_update(cb_data, foreman))
+    bot.reset_mock()
+
+    await dp.feed_update(bot, make_message_update("/balance", foreman))
+
+    last = get_last_send_message(bot)
+    assert "отменено" in last.text.lower()
+
+    state = dp.fsm.get_context(bot, foreman.id, foreman.id)
+    assert await state.get_state() is None

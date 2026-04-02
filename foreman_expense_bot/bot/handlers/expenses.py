@@ -14,6 +14,7 @@ from pydantic_ai import BinaryContent
 from foreman_expense_bot.bot.handlers.utils import (
     clear_fsm_keep_project,
     format_amount,
+    is_fsm_interrupt,
     parse_positive_amount,
     resolve_active_project,
 )
@@ -118,12 +119,12 @@ async def expense_button_handler(message: Message, state: FSMContext) -> None:
 @router.message(ExpenseStates.waiting_amount, F.text)
 async def handle_amount_input(message: Message, state: FSMContext, user_role: UserRole) -> None:
     """Receive the amount when LLM couldn't parse it from the original text."""
-    text = (message.text or "").strip()
-    if text in MENU_BUTTONS:
+    if is_fsm_interrupt(message.text):
         await clear_fsm_keep_project(state)
         await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu(user_role))
         return
 
+    text = (message.text or "").strip()
     amount = parse_positive_amount(text)
     if amount is None:
         await message.answer("Введите корректную сумму (число больше 0):")
@@ -156,12 +157,12 @@ async def handle_receipt_amount_input(
     message: Message, state: FSMContext, user_role: UserRole
 ) -> None:
     """Receive the total when LLM couldn't parse it from the receipt."""
-    text = (message.text or "").strip()
-    if text in MENU_BUTTONS:
+    if is_fsm_interrupt(message.text):
         await clear_fsm_keep_project(state)
         await message.answer("Ввод расхода отменён.", reply_markup=get_main_menu(user_role))
         return
 
+    text = (message.text or "").strip()
     amount = parse_positive_amount(text)
     if amount is None:
         await message.answer("Введите корректную сумму (число больше 0):")

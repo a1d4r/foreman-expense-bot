@@ -9,7 +9,7 @@ from aiogram.types import CallbackQuery, Message
 from loguru import logger
 
 from foreman_expense_bot.bot.keyboards.inline import get_project_list_keyboard
-from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
+from foreman_expense_bot.bot.keyboards.main_menu import MENU_BUTTONS, get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
@@ -23,6 +23,11 @@ async def clear_fsm_keep_project(state: FSMContext) -> None:
     await state.clear()
     if active_project_id is not None:
         await state.update_data(active_project_id=active_project_id)
+
+
+def is_fsm_interrupt(text: str | None) -> bool:
+    """Check if the message text is a menu button or command that should cancel an FSM flow."""
+    return bool(text and (text in MENU_BUTTONS or text.startswith("/")))
 
 
 async def resolve_active_project(

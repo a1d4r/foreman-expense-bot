@@ -17,6 +17,7 @@ from foreman_expense_bot.bot.keyboards.inline import (
 )
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_ARCHIVE, BTN_OBJECTS
 from foreman_expense_bot.bot.states.project import ArchiveProjectStates, CreateProjectStates
+from foreman_expense_bot.bot.states.transfer import TransferStates
 from foreman_expense_bot.models.project import ProjectStatus
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
@@ -609,3 +610,43 @@ async def test_start_archive_callback_blocked_for_helper(
     last_call = bot.call_args_list[-1].args[0]
     assert isinstance(last_call, EditMessageText)
     assert "только прорабу" in last_call.text
+
+
+# ------------------------------------------------------------------
+# /objects clears stale FSM state from other flows
+# ------------------------------------------------------------------
+
+
+async def test_objects_clears_transfer_fsm_state(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """/objects clears lingering FSM state from another flow."""
+    project_repo.list_active.return_value = [make_project("ул. Ленина, 10")]
+
+    user = make_user(FOREMAN_ID)
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.set_state(TransferStates.waiting_amount)
+
+    await dp.feed_update(bot, make_message_update("/objects", user))
+
+    assert await state.get_state() is None
+    msg = get_single_send_message(bot)
+    assert "Выберите объект" in msg.text
+
+
+async def test_objects_button_clears_fsm_preserves_active_project(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """🏗 Объекты button clears FSM state but preserves active_project_id."""
+    project_repo.list_active.return_value = [make_project("ул. Ленина, 10")]
+
+    user = make_user(FOREMAN_ID)
+    state = dp.fsm.get_context(bot, user.id, user.id)
+    await state.set_state(TransferStates.waiting_amount)
+    await state.update_data(active_project_id="some-id")
+
+    await dp.feed_update(bot, make_message_update(BTN_OBJECTS, user))
+
+    assert await state.get_state() is None
+    data = await state.get_data()
+    assert data["active_project_id"] == "some-id"
