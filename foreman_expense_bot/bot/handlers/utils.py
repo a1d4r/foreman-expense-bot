@@ -5,7 +5,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 from loguru import logger
 
 from foreman_expense_bot.bot.keyboards.inline import get_project_list_keyboard
@@ -66,6 +66,30 @@ async def _suggest_project_selection(
         )
     else:
         await message.answer("Нет активных объектов.", reply_markup=get_main_menu(user_role))
+
+
+async def resolve_project_from_callback(
+    callback: CallbackQuery,
+    callback_id: str,
+    project_repo: ProjectRepo,
+    *,
+    not_found_message: str = "Объект не найден.",
+) -> Project | None:
+    """Parse project UUID from callback data and fetch from DB.
+
+    Returns the project or None (with an error message sent to the user).
+    """
+    try:
+        project_id = ProjectId(uuid.UUID(callback_id))
+    except ValueError:
+        await callback.message.edit_text("Некорректный идентификатор объекта.")  # type: ignore[union-attr]
+        return None
+
+    project = await project_repo.get_by_id(project_id)
+    if project is None:
+        await callback.message.edit_text(not_found_message)  # type: ignore[union-attr]
+        return None
+    return project
 
 
 def parse_positive_amount(text: str) -> float | None:

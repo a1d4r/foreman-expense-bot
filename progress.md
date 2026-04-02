@@ -773,3 +773,20 @@ Each entry: date, task ID, agent summary, status.
 - `docker compose --profile app build` — образ собирается без ошибок
 - `make format && make lint && make test` — all green (321 passed)
 - **Status: done**
+
+---
+
+## 2026-04-01 — TASK-028: Архивация объектов (/archive, /archived)
+- `bot/states/project.py`: добавлен `ArchiveProjectStates(waiting_confirmation)` — FSM для подтверждения архивации
+- `bot/keyboards/inline.py`: добавлена `get_archive_project_list_keyboard()` — кнопки с `action="archive"`
+- `bot/handlers/objects.py`: 5 новых хендлеров:
+  - `/archive` (foreman-only) — список активных объектов для архивации
+  - `ProjectCallback(action="archive")` — подтверждение архивации с Yes/No
+  - `ConfirmCallback("yes")` + `ArchiveProjectStates.waiting_confirmation` — архивация + очистка active_project_id
+  - `ConfirmCallback("no")` + `ArchiveProjectStates.waiting_confirmation` — отмена
+  - `/archived` — список архивных объектов (readonly, обе роли)
+- Очистка active_project_id: если архивируется текущий активный проект — `active_project_id` удаляется из FSM
+- Использовано: `ProjectRepo.archive()`, `ProjectRepo.get_by_status()`, `ProjectStatus.archived` — всё уже существовало
+- 11 новых тестов: /archive с проектами/без/helper, callback подтверждение, confirm yes (с сохранением и очисткой active_project), confirm no, /archived с проектами/без, callback от helper
+- `make format && make lint && make test` — all green (331 passed)
+- **Status: done**

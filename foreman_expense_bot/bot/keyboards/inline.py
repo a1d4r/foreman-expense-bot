@@ -77,13 +77,16 @@ class CreateProjectCallback(CallbackData, prefix="create_project"):
 
 
 def get_project_list_keyboard(
-    projects: Sequence[HasIdAndAddress], *, show_new_button: bool = False
+    projects: Sequence[HasIdAndAddress],
+    *,
+    action: Literal["select", "archive"] = "select",
+    show_new_button: bool = False,
 ) -> InlineKeyboardMarkup:
     """Inline keyboard with one button per project (address as text)."""
     rows: list[list[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton(
-                text=p.address, callback_data=ProjectCallback(action="select", id=str(p.id)).pack()
+                text=p.address, callback_data=ProjectCallback(action=action, id=str(p.id)).pack()
             )
         ]
         for p in projects

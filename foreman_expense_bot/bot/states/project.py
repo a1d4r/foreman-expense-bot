@@ -1,4 +1,4 @@
-"""FSM states for project creation flow."""
+"""FSM states for project creation and archiving flows."""
 
 from aiogram.fsm.state import State, StatesGroup
 
@@ -9,3 +9,9 @@ class CreateProjectStates(StatesGroup):
     waiting_address = State()
     waiting_client_name = State()
     waiting_client_email = State()
+
+
+class ArchiveProjectStates(StatesGroup):
+    """States for /archive command — archiving a project."""
+
+    waiting_confirmation = State()
