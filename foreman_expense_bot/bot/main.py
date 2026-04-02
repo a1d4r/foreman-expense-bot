@@ -4,6 +4,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.redis import RedisStorage
+from aiogram.types import BotCommand, BotCommandScopeChat
 from dishka.integrations.aiogram import setup_dishka
 from loguru import logger
 
@@ -21,6 +22,7 @@ from foreman_expense_bot.config import get_settings
 from foreman_expense_bot.di import create_container
 from foreman_expense_bot.logging import setup_logging
 from foreman_expense_bot.observability import setup_observability
+from foreman_expense_bot.types import TelegramId
 
 
 async def main() -> None:
@@ -51,6 +53,8 @@ async def main() -> None:
     auth = AuthMiddleware(foreman_telegram_ids=set(settings.foreman_telegram_ids))
     dp.update.outer_middleware(auth)
 
+    await _set_bot_commands(bot, settings.foreman_telegram_ids)
+
     try:
         await dp.start_polling(bot)
     finally:
@@ -59,6 +63,35 @@ async def main() -> None:
             await container.close()
         finally:
             await bot.session.close()
+
+
+async def _set_bot_commands(bot: Bot, foreman_ids: list[TelegramId]) -> None:
+    """Register bot command menus: default for helpers, extended for foremen."""
+    helper_commands = [
+        BotCommand(command="start", description="Начать работу"),
+        BotCommand(command="objects", description="Список объектов"),
+        BotCommand(command="transfer", description="Записать перевод"),
+        BotCommand(command="balance", description="Остаток по объекту"),
+    ]
+    foreman_commands = [
+        BotCommand(command="start", description="Начать работу"),
+        BotCommand(command="new", description="Создать новый объект"),
+        BotCommand(command="objects", description="Список объектов"),
+        BotCommand(command="transfer", description="Записать перевод"),
+        BotCommand(command="balance", description="Остаток по объекту"),
+        BotCommand(command="helpers", description="Управление помощниками"),
+        BotCommand(command="archive", description="Архивировать объект"),
+        BotCommand(command="archived", description="Архивные объекты"),
+    ]
+
+    # Default menu — for helpers and unknown users
+    await bot.set_my_commands(helper_commands)
+
+    # Extended menu — per foreman chat
+    for foreman_id in foreman_ids:
+        await bot.set_my_commands(foreman_commands, scope=BotCommandScopeChat(chat_id=foreman_id))
+
+    logger.info("Bot commands registered for {} foreman(s)", len(foreman_ids))
 
 
 if __name__ == "__main__":
