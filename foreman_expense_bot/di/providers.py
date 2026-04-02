@@ -20,6 +20,7 @@ from foreman_expense_bot.services.google_client import create_client_creds, crea
 from foreman_expense_bot.services.llm.model_factory import LLMModels, create_llm_models
 from foreman_expense_bot.services.project_service import ProjectService
 from foreman_expense_bot.services.sheets.client import SheetsClient
+from foreman_expense_bot.services.spreadsheet_lock import SpreadsheetLockManager
 from foreman_expense_bot.services.storage.drive import DriveClient
 from foreman_expense_bot.services.transfer_service import TransferService
 
@@ -77,6 +78,12 @@ class RepositoryProvider(Provider):
 
     project_repo = provide(ProjectRepo)
     helper_repo = provide(HelperRepo)
+
+
+class LockProvider(Provider):
+    scope = Scope.APP
+
+    spreadsheet_lock_manager = provide(SpreadsheetLockManager)
 
 
 class ServiceProvider(Provider):

@@ -6,6 +6,9 @@ import io
 
 import stamina
 
+from aiogoogle.excs import HTTPError
+from aiohttp import ClientConnectionError
+
 from foreman_expense_bot.services.google_base import BaseGoogleClient, is_retryable
 
 PermissionRole = Literal["reader", "writer", "commenter", "owner"]
@@ -34,15 +37,23 @@ class DriveClient(BaseGoogleClient):
         result: DriveFileResult = await self._execute(request)
         return result
 
-    @stamina.retry(on=is_retryable, attempts=4, wait_initial=1.0, wait_max=30.0)
     async def upload_file(
         self, file_bytes: bytes, filename: str, mime_type: str, folder_id: str
     ) -> DriveFileResult:
         """Upload a file from bytes to a Drive folder.
 
-        Retry is on this method (not ``_execute``) so that ``BytesIO`` is
-        recreated on each attempt — a consumed stream would upload empty data.
+        Retry is on the inner method so that ``BytesIO`` is recreated on each
+        attempt — a consumed stream would upload empty data.
         """
+        try:
+            return await self._upload_file_with_retry(file_bytes, filename, mime_type, folder_id)
+        except (HTTPError, ClientConnectionError) as exc:
+            self._wrap_google_error(exc, label="Drive upload")
+
+    @stamina.retry(on=is_retryable, attempts=4, wait_initial=1.0, wait_max=30.0)
+    async def _upload_file_with_retry(
+        self, file_bytes: bytes, filename: str, mime_type: str, folder_id: str
+    ) -> DriveFileResult:
         metadata: dict[str, Any] = {"name": filename, "parents": [folder_id]}
         request = self._api.files.create(
             pipe_from=io.BytesIO(file_bytes), json=metadata, fields="id,name,webViewLink"

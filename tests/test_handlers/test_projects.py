@@ -6,6 +6,7 @@ from aiogram import Dispatcher
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
 from foreman_expense_bot.bot.states.project import CreateProjectStates
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     HELPER_ID,
@@ -167,7 +168,9 @@ async def test_new_service_error_shows_message(
     dp: Dispatcher, bot: AsyncMock, project_service: AsyncMock
 ) -> None:
     """If project creation fails, user sees error and FSM is cleared."""
-    project_service.create_project.side_effect = RuntimeError("Google API unavailable")
+    project_service.create_project.side_effect = GoogleAPIError(
+        "Google API unavailable", status_code=503
+    )
 
     user = make_user(FOREMAN_ID)
 

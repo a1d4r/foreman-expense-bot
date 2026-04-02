@@ -15,6 +15,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardMarkup, User
 
 from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from foreman_expense_bot.services.llm.schemas import ReceiptItem, ReceiptResult, TextExpenseResult
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
@@ -316,7 +317,9 @@ async def test_text_expense_sheets_error_on_confirm(
 
     # Confirm — but Sheets fails
     bot.reset_mock()
-    expense_service.record_text_expense.side_effect = RuntimeError("Sheets API error")
+    expense_service.record_text_expense.side_effect = GoogleAPIError(
+        "Sheets API error", status_code=500
+    )
     cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
     await dp.feed_update(bot, cb_update)
 

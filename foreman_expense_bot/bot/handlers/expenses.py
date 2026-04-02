@@ -24,6 +24,7 @@ from foreman_expense_bot.bot.states.expense import ExpenseStates
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.expense_service import ExpenseService
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from foreman_expense_bot.services.llm.agents import receipt_agent, text_expense_agent
 from foreman_expense_bot.services.llm.model_factory import LLMModels
 from foreman_expense_bot.services.llm.pdf import pdf_to_images
@@ -214,7 +215,7 @@ async def handle_expense_confirm(
             result=parsed,
             recorder_name=recorder_name,
         )
-    except Exception:  # noqa: BLE001
+    except GoogleAPIError:
         logger.exception("Failed to write expense to Sheets")
         await clear_fsm_keep_project(state)
         await callback.message.answer(  # type: ignore[union-attr]
@@ -279,7 +280,7 @@ async def handle_receipt_confirm(
             receipts_folder_id=data["expense_receipts_folder_id"],
             recorder_name=recorder_name,
         )
-    except Exception:  # noqa: BLE001
+    except GoogleAPIError:
         logger.exception("Failed to record receipt expense")
         await clear_fsm_keep_project(state)
         await callback.message.answer(  # type: ignore[union-attr]

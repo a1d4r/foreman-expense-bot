@@ -17,6 +17,7 @@ from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.models.project import Project
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.services.balance_service import BalanceService, ProjectBalance
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 
 router = Router(name="balance")
 
@@ -39,7 +40,7 @@ async def balance_handler(
 
     try:
         bal = await balance_service.get_balance(spreadsheet_id=project.spreadsheet_id)
-    except Exception:  # noqa: BLE001
+    except GoogleAPIError:
         logger.exception(
             "Failed to read balance from Sheets", spreadsheet_id=project.spreadsheet_id
         )

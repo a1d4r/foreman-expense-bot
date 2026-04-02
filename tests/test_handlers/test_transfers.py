@@ -14,6 +14,7 @@ from foreman_expense_bot.bot.keyboards.inline import (
     PaymentMethodCallback,
     TransferPurposeCallback,
 )
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     get_last_send_message,
@@ -281,7 +282,9 @@ async def test_transfer_sheets_error(
         dp, bot, user, amount="300000", payment_method="Карта", purpose="Материалы"
     )
 
-    transfer_service.record_transfer.side_effect = RuntimeError("Sheets API error")
+    transfer_service.record_transfer.side_effect = GoogleAPIError(
+        "Sheets API error", status_code=500
+    )
     cb_update = make_callback_update(ConfirmCallback(action="yes").pack(), user)
     await dp.feed_update(bot, cb_update)
 

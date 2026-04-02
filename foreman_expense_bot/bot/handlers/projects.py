@@ -13,6 +13,7 @@ from foreman_expense_bot.bot.keyboards.inline import ConfirmCallback, get_skip_k
 from foreman_expense_bot.bot.keyboards.main_menu import get_main_menu
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.project import CreateProjectStates
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from foreman_expense_bot.services.project_service import ProjectService
 
 router = Router(name="projects")
@@ -135,7 +136,7 @@ async def _create_project(
             client_name=data.get("client_name"),
             client_email=data.get("client_email"),
         )
-    except Exception:  # noqa: BLE001
+    except GoogleAPIError:
         logger.exception("Failed to create project")
         await clear_fsm_keep_project(state)
         await message.answer(

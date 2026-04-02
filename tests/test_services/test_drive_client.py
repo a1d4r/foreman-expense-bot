@@ -8,6 +8,7 @@ import stamina
 
 from aiogoogle.excs import HTTPError
 
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from foreman_expense_bot.services.storage.drive import DriveClient
 
 
@@ -206,3 +207,26 @@ async def test_share_file_writer_no_notification(client: DriveClient, mock_api: 
     call_kwargs = mock_api.permissions.create.call_args.kwargs
     assert call_kwargs["json"]["role"] == "writer"
     assert call_kwargs["sendNotificationEmail"] is False
+
+
+# --- error wrapping ---
+
+
+async def test_upload_file_wraps_http_error(aiogoogle: AsyncMock, mock_api: MagicMock) -> None:
+    """upload_file wraps HTTPError in GoogleAPIError after retries."""
+    aiogoogle.as_user = AsyncMock(side_effect=_make_http_error(500))
+    drive = DriveClient(aiogoogle, mock_api)
+
+    with pytest.raises(GoogleAPIError) as exc_info:
+        await drive.upload_file(b"data", "f.jpg", "image/jpeg", "folder_1")
+
+    assert exc_info.value.status_code == 500
+
+
+async def test_create_folder_wraps_http_error(client: DriveClient, aiogoogle: AsyncMock) -> None:
+    """create_folder uses _execute, which wraps errors in GoogleAPIError."""
+    aiogoogle.as_user = AsyncMock(side_effect=_make_http_error(403))
+    with pytest.raises(GoogleAPIError) as exc_info:
+        await client.create_folder("test")
+
+    assert exc_info.value.status_code == 403

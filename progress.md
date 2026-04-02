@@ -790,3 +790,19 @@ Each entry: date, task ID, agent summary, status.
 - 11 новых тестов: /archive с проектами/без/helper, callback подтверждение, confirm yes (с сохранением и очисткой active_project), confirm no, /archived с проектами/без, callback от helper
 - `make format && make lint && make test` — all green (331 passed)
 - **Status: done**
+
+---
+
+### 2026-04-02 — TASK-030: Обработка ошибок и retry-логика для Google APIs
+- Retry с exponential backoff (stamina) уже существовал в `BaseGoogleClient._execute()` — 4 попытки, 1s→30s
+- Добавлен `GoogleAPIError` — кастомное исключение для ошибок Google API (status_code, message, __cause__)
+- `BaseGoogleClient._execute()` теперь оборачивает `HTTPError` и `ClientConnectionError` в `GoogleAPIError` после исчерпания retry
+- `DriveClient.upload_file()` — аналогичная обёртка ошибок (отдельный retry для пересоздания BytesIO)
+- Добавлен `SpreadsheetLockManager` — `asyncio.Lock` по `spreadsheet_id` для сериализации конкурентных записей
+- `ExpenseService` и `TransferService` используют lock при записи в таблицу (особенно критично для TransferService: get_values + append_row не атомарны)
+- DI: `LockProvider` (APP scope) → `SpreadsheetLockManager`
+- Хендлеры (`expenses`, `transfers`, `balance`, `projects`) — `except Exception` заменён на `except GoogleAPIError`
+- 6 новых тестов: GoogleAPIError wrapping (http, connection, cause chain), SpreadsheetLockManager (same key, different keys, concurrent serialization, parallel independence)
+- Обновлены существующие тесты: handler error tests используют `GoogleAPIError` вместо `RuntimeError`
+- `make format && make lint && make test` — all green (342 passed)
+- **Status: done**

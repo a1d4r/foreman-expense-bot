@@ -7,6 +7,7 @@ from aiogram import Dispatcher
 
 from foreman_expense_bot.bot.keyboards.main_menu import BTN_BALANCE
 from foreman_expense_bot.services.balance_service import CategoryBreakdown, ProjectBalance
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from tests.test_handlers.conftest import (
     FOREMAN_ID,
     get_single_send_message,
@@ -181,7 +182,7 @@ async def test_balance_sheets_error(
     await _set_active_project(dp, bot, str(project.id))
     bot.reset_mock()
 
-    balance_service.get_balance.side_effect = RuntimeError("API error")
+    balance_service.get_balance.side_effect = GoogleAPIError("API error", status_code=500)
 
     update = make_message_update("/balance", make_user(FOREMAN_ID))
     await dp.feed_update(bot, update)

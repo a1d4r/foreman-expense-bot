@@ -25,6 +25,7 @@ from foreman_expense_bot.bot.keyboards.main_menu import BTN_TRANSFER, MENU_BUTTO
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.transfer import TransferStates
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 from foreman_expense_bot.services.transfer_service import TransferService
 
 router = Router(name="transfers")
@@ -171,7 +172,7 @@ async def handle_confirm(
             payment_method=data["transfer_payment_method"],
             purpose=data["transfer_purpose"],
         )
-    except Exception:  # noqa: BLE001
+    except GoogleAPIError:
         logger.exception("Failed to write transfer to Sheets")
         await clear_fsm_keep_project(state)
         await callback.message.answer(  # type: ignore[union-attr]

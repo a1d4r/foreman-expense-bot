@@ -17,6 +17,7 @@ from foreman_expense_bot.services.google_base import (
     discover_cached,
     is_retryable,
 )
+from foreman_expense_bot.services.google_errors import GoogleAPIError
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -104,9 +105,10 @@ async def test_no_retry_on_client_error(aiogoogle: AsyncMock) -> None:
         aiogoogle.as_user = AsyncMock(side_effect=make_http_error(400))
         client = _StubClient(aiogoogle, MagicMock())
 
-        with pytest.raises(HTTPError):
+        with pytest.raises(GoogleAPIError) as exc_info:
             await client.do("req")
 
+    assert exc_info.value.status_code == 400
     assert aiogoogle.as_user.call_count == 1
 
 
@@ -115,10 +117,36 @@ async def test_retry_exhausted(aiogoogle: AsyncMock) -> None:
         aiogoogle.as_user = AsyncMock(side_effect=make_http_error(500))
         client = _StubClient(aiogoogle, MagicMock())
 
-        with pytest.raises(HTTPError):
+        with pytest.raises(GoogleAPIError) as exc_info:
             await client.do("req")
 
+    assert exc_info.value.status_code == 500
     assert aiogoogle.as_user.call_count == 4
+
+
+async def test_connection_error_wrapped(aiogoogle: AsyncMock) -> None:
+    """ClientConnectionError is wrapped in GoogleAPIError after retry exhaustion."""
+    with stamina.set_testing(True, attempts=4):
+        aiogoogle.as_user = AsyncMock(side_effect=ClientConnectionError("Connection refused"))
+        client = _StubClient(aiogoogle, MagicMock())
+
+        with pytest.raises(GoogleAPIError) as exc_info:
+            await client.do("req")
+
+    assert exc_info.value.status_code is None
+    assert "connection error" in str(exc_info.value).lower()
+    assert aiogoogle.as_user.call_count == 4
+
+
+async def test_google_api_error_preserves_cause(aiogoogle: AsyncMock) -> None:
+    """GoogleAPIError.__cause__ is the original HTTPError."""
+    aiogoogle.as_user = AsyncMock(side_effect=make_http_error(403))
+    client = _StubClient(aiogoogle, MagicMock())
+
+    with pytest.raises(GoogleAPIError) as exc_info:
+        await client.do("req")
+
+    assert isinstance(exc_info.value.__cause__, HTTPError)
 
 
 # ---------------------------------------------------------------------------
