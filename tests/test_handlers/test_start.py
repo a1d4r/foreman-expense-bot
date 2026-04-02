@@ -9,6 +9,7 @@ from aiogram.methods import SendMessage
 from aiogram.types import ReplyKeyboardMarkup
 
 from foreman_expense_bot.bot.keyboards.main_menu import (
+    BTN_ARCHIVE,
     BTN_BALANCE,
     BTN_EXPENSE,
     BTN_HELPERS,
@@ -119,7 +120,14 @@ async def test_foreman_start_shows_main_menu(
     markup = msg.reply_markup
     assert isinstance(markup, ReplyKeyboardMarkup)
     button_texts = {btn.text for row in markup.keyboard for btn in row}
-    assert button_texts == {BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS, BTN_HELPERS}
+    assert button_texts == {
+        BTN_EXPENSE,
+        BTN_TRANSFER,
+        BTN_BALANCE,
+        BTN_OBJECTS,
+        BTN_HELPERS,
+        BTN_ARCHIVE,
+    }
 
 
 # ------------------------------------------------------------------

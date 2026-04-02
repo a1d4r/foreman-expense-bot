@@ -1,4 +1,5 @@
 from foreman_expense_bot.bot.keyboards.main_menu import (
+    BTN_ARCHIVE,
     BTN_BALANCE,
     BTN_EXPENSE,
     BTN_HELPERS,
@@ -9,34 +10,10 @@ from foreman_expense_bot.bot.keyboards.main_menu import (
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 
 
-def test_foreman_menu_has_five_buttons() -> None:
-    kb = get_main_menu(UserRole.foreman)
-    all_buttons = [btn for row in kb.keyboard for btn in row]
-    assert len(all_buttons) == 5
-
-
-def test_helper_menu_has_four_buttons() -> None:
-    kb = get_main_menu(UserRole.helper)
-    all_buttons = [btn for row in kb.keyboard for btn in row]
-    assert len(all_buttons) == 4
-
-
-def test_foreman_menu_includes_helpers_button() -> None:
-    kb = get_main_menu(UserRole.foreman)
-    texts = {btn.text for row in kb.keyboard for btn in row}
-    assert BTN_HELPERS in texts
-
-
-def test_helper_menu_excludes_helpers_button() -> None:
-    kb = get_main_menu(UserRole.helper)
-    texts = {btn.text for row in kb.keyboard for btn in row}
-    assert BTN_HELPERS not in texts
-
-
 def test_foreman_menu_button_texts() -> None:
     kb = get_main_menu(UserRole.foreman)
     texts = {btn.text for row in kb.keyboard for btn in row}
-    assert texts == {BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS, BTN_HELPERS}
+    assert texts == {BTN_EXPENSE, BTN_TRANSFER, BTN_BALANCE, BTN_OBJECTS, BTN_HELPERS, BTN_ARCHIVE}
 
 
 def test_helper_menu_button_texts() -> None:
@@ -50,7 +27,7 @@ def test_foreman_menu_layout() -> None:
     assert len(kb.keyboard) == 3
     assert len(kb.keyboard[0]) == 2
     assert len(kb.keyboard[1]) == 2
-    assert len(kb.keyboard[2]) == 1
+    assert len(kb.keyboard[2]) == 2
 
 
 def test_helper_menu_layout_2x2() -> None:

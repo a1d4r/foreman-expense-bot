@@ -10,11 +10,12 @@ from aiogram.types import InlineKeyboardMarkup, User
 from sqlalchemy.exc import NoResultFound
 
 from foreman_expense_bot.bot.keyboards.inline import (
+    ArchiveActionCallback,
     ConfirmCallback,
     CreateProjectCallback,
     ProjectCallback,
 )
-from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_ARCHIVE, BTN_OBJECTS
 from foreman_expense_bot.bot.states.project import ArchiveProjectStates, CreateProjectStates
 from foreman_expense_bot.models.project import ProjectStatus
 from tests.test_handlers.conftest import (
@@ -449,7 +450,7 @@ async def test_cancel_archive(dp: Dispatcher, bot: AsyncMock, project_repo: Asyn
 async def test_archived_shows_archived_projects(
     dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
 ) -> None:
-    """List archived projects with addresses and client names."""
+    """Foreman: list archived projects with archive action button."""
     archived = [
         make_project("ул. Ленина, 10", client_name="Иванов И.И."),
         make_project("ул. Пушкина, 5"),
@@ -467,10 +468,15 @@ async def test_archived_shows_archived_projects(
     assert "Иванов И.И." in msg.text
     assert "ул. Пушкина, 5" in msg.text
     project_repo.get_by_status.assert_awaited_once_with(ProjectStatus.archived)
+    # Foreman sees the "archive a project" button
+    markup = msg.reply_markup
+    assert isinstance(markup, InlineKeyboardMarkup)
+    buttons = [btn for row in markup.inline_keyboard for btn in row]
+    assert buttons[0].text == "🗄 Архивировать объект"
 
 
 async def test_archived_empty(dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock) -> None:
-    """No archived projects shows empty message."""
+    """No archived projects shows empty message with archive action button for foreman."""
     project_repo.get_by_status.return_value = []
 
     update = make_message_update("/archived", make_user(FOREMAN_ID))
@@ -478,23 +484,32 @@ async def test_archived_empty(dp: Dispatcher, bot: AsyncMock, project_repo: Asyn
 
     msg = get_single_send_message(bot)
     assert "Нет архивных объектов" in msg.text
+    # Foreman still sees the action button
+    assert isinstance(msg.reply_markup, InlineKeyboardMarkup)
 
 
-async def test_archived_accessible_by_helper(
+async def test_archived_via_menu_button(
     dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
 ) -> None:
-    """Helper can view archived projects via /archived (#4)."""
-    archived = [make_project("ул. Ленина, 10")]
-    for p in archived:
-        p.status = ProjectStatus.archived
-    project_repo.get_by_status.return_value = archived
+    """📦 Архив button triggers the same handler as /archived."""
+    project_repo.get_by_status.return_value = []
 
+    update = make_message_update(BTN_ARCHIVE, make_user(FOREMAN_ID))
+    await dp.feed_update(bot, update)
+
+    msg = get_single_send_message(bot)
+    assert "Нет архивных объектов" in msg.text
+
+
+async def test_archived_blocked_for_helper(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper cannot use /archived."""
     update = make_message_update("/archived", make_user(HELPER_ID))
     await dp.feed_update(bot, update)
 
     msg = get_single_send_message(bot)
-    assert "Архивные объекты" in msg.text
-    assert "ул. Ленина, 10" in msg.text
+    assert "только прорабу" in msg.text
 
 
 async def test_archive_callback_invalid_uuid(
@@ -537,3 +552,60 @@ async def test_confirm_archive_project_already_archived(
     data = await state.get_data()
     assert data["active_project_id"] == active_id
     assert await state.get_state() is None
+
+
+# ------------------------------------------------------------------
+# "🗄 Архивировать объект" callback — start archive from archive list
+# ------------------------------------------------------------------
+
+
+async def test_start_archive_callback_shows_active_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Clicking 'Архивировать объект' shows active projects with archive action."""
+    projects = [make_project("ул. Ленина, 10")]
+    project_repo.list_active.return_value = projects
+
+    user = make_user(FOREMAN_ID)
+    cb_data = ArchiveActionCallback(action="start").pack()
+    update = make_callback_update(cb_data, user)
+    await dp.feed_update(bot, update)
+
+    last_call = bot.call_args_list[-1].args[0]
+    assert isinstance(last_call, EditMessageText)
+    assert "архивации" in last_call.text
+    markup = last_call.reply_markup
+    assert isinstance(markup, InlineKeyboardMarkup)
+    buttons = [btn for row in markup.inline_keyboard for btn in row]
+    parsed = ProjectCallback.unpack(buttons[0].callback_data)  # type: ignore[arg-type]
+    assert parsed.action == "archive"
+
+
+async def test_start_archive_callback_no_active_projects(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Clicking 'Архивировать объект' with no active projects shows message."""
+    project_repo.list_active.return_value = []
+
+    user = make_user(FOREMAN_ID)
+    cb_data = ArchiveActionCallback(action="start").pack()
+    update = make_callback_update(cb_data, user)
+    await dp.feed_update(bot, update)
+
+    last_call = bot.call_args_list[-1].args[0]
+    assert isinstance(last_call, EditMessageText)
+    assert "Нет активных объектов" in last_call.text
+
+
+async def test_start_archive_callback_blocked_for_helper(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock
+) -> None:
+    """Helper clicking 'Архивировать объект' is denied."""
+    user = make_user(HELPER_ID)
+    cb_data = ArchiveActionCallback(action="start").pack()
+    update = make_callback_update(cb_data, user)
+    await dp.feed_update(bot, update)
+
+    last_call = bot.call_args_list[-1].args[0]
+    assert isinstance(last_call, EditMessageText)
+    assert "только прорабу" in last_call.text

@@ -73,7 +73,25 @@ class CreateProjectCallback(CallbackData, prefix="create_project"):
     action: Literal["new"]
 
 
+class ArchiveActionCallback(CallbackData, prefix="archive_action"):
+    action: Literal["start"]
+
+
 # --- Factory functions ---
+
+
+def get_archive_action_keyboard() -> InlineKeyboardMarkup:
+    """Inline keyboard with a single 'Archive a project' button."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🗄 Архивировать объект",
+                    callback_data=ArchiveActionCallback(action="start").pack(),
+                )
+            ]
+        ]
+    )
 
 
 def get_project_list_keyboard(

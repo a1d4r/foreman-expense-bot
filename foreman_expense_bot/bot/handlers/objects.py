@@ -1,11 +1,13 @@
 """Handlers for viewing, selecting, and archiving projects."""
 
+from typing import TYPE_CHECKING
+
 import uuid
 
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from dishka import FromDishka
 from sqlalchemy.exc import NoResultFound
 
@@ -14,18 +16,23 @@ from foreman_expense_bot.bot.handlers.utils import (
     resolve_project_from_callback,
 )
 from foreman_expense_bot.bot.keyboards.inline import (
+    ArchiveActionCallback,
     ConfirmCallback,
     CreateProjectCallback,
     ProjectCallback,
+    get_archive_action_keyboard,
     get_confirm_keyboard,
     get_project_list_keyboard,
 )
-from foreman_expense_bot.bot.keyboards.main_menu import BTN_OBJECTS
+from foreman_expense_bot.bot.keyboards.main_menu import BTN_ARCHIVE, BTN_OBJECTS
 from foreman_expense_bot.bot.middlewares.auth import UserRole
 from foreman_expense_bot.bot.states.project import ArchiveProjectStates, CreateProjectStates
 from foreman_expense_bot.models.project import Project, ProjectStatus
 from foreman_expense_bot.repositories.project_repo import ProjectRepo
 from foreman_expense_bot.types import ProjectId
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 router = Router(name="objects")
 
@@ -122,6 +129,19 @@ def _build_project_info(project: Project) -> str:
     return "\n".join(lines)
 
 
+def _get_archive_projects_content(projects: Sequence[Project]) -> tuple[str, InlineKeyboardMarkup]:
+    """Build text and keyboard for archive project selection.
+
+    Returns (text, keyboard) to be used by both message and callback handlers.
+    """
+    if not projects:
+        return "Нет активных объектов для архивации.", get_archive_action_keyboard()
+    return (
+        "Выберите объект для архивации:",
+        get_project_list_keyboard(projects, action="archive"),
+    )
+
+
 # ------------------------------------------------------------------
 # /archive — archive a project (foreman only)
 # ------------------------------------------------------------------
@@ -129,22 +149,17 @@ def _build_project_info(project: Project) -> str:
 
 @router.message(Command("archive"))
 async def archive_handler(
-    message: Message, project_repo: FromDishka[ProjectRepo], user_role: UserRole
+    message: Message, state: FSMContext, project_repo: FromDishka[ProjectRepo], user_role: UserRole
 ) -> None:
     """Show active projects for archiving (foreman only)."""
     if user_role != UserRole.foreman:
         await message.answer("Эта функция доступна только прорабу.")
         return
 
+    await clear_fsm_keep_project(state)
     projects = await project_repo.list_active()
-    if not projects:
-        await message.answer("Нет активных объектов для архивации.")
-        return
-
-    await message.answer(
-        "Выберите объект для архивации:",
-        reply_markup=get_project_list_keyboard(projects, action="archive"),
-    )
+    text, keyboard = _get_archive_projects_content(projects)
+    await message.answer(text, reply_markup=keyboard)
 
 
 @router.callback_query(ProjectCallback.filter(F.action == "archive"))
@@ -234,16 +249,25 @@ async def cancel_archive(callback: CallbackQuery, state: FSMContext) -> None:
 
 
 # ------------------------------------------------------------------
-# /archived — list archived projects (read-only)
+# /archived and "📦 Архив" button — list archived projects (foreman only)
 # ------------------------------------------------------------------
 
 
 @router.message(Command("archived"))
-async def archived_handler(message: Message, project_repo: FromDishka[ProjectRepo]) -> None:
-    """Show archived projects as a read-only list."""
+@router.message(F.text == BTN_ARCHIVE)
+async def archived_handler(
+    message: Message, state: FSMContext, project_repo: FromDishka[ProjectRepo], user_role: UserRole
+) -> None:
+    """Show archived projects with 'archive a project' button (foreman only)."""
+    if user_role != UserRole.foreman:
+        await message.answer("Эта функция доступна только прорабу.")
+        return
+
+    await clear_fsm_keep_project(state)
     projects = await project_repo.get_by_status(ProjectStatus.archived)
+
     if not projects:
-        await message.answer("Нет архивных объектов.")
+        await message.answer("Нет архивных объектов.", reply_markup=get_archive_action_keyboard())
         return
 
     lines = ["📦 <b>Архивные объекты:</b>", ""]
@@ -252,4 +276,20 @@ async def archived_handler(message: Message, project_repo: FromDishka[ProjectRep
         if p.client_name:
             line += f" ({p.client_name})"
         lines.append(line)
-    await message.answer("\n".join(lines))
+    await message.answer("\n".join(lines), reply_markup=get_archive_action_keyboard())
+
+
+@router.callback_query(ArchiveActionCallback.filter(F.action == "start"))
+async def start_archive_callback(
+    callback: CallbackQuery, project_repo: FromDishka[ProjectRepo], user_role: UserRole
+) -> None:
+    """Start the archive flow from the archive list screen."""
+    await callback.answer()
+
+    if user_role != UserRole.foreman:
+        await callback.message.edit_text("Эта функция доступна только прорабу.")  # type: ignore[union-attr]
+        return
+
+    projects = await project_repo.list_active()
+    text, keyboard = _get_archive_projects_content(projects)
+    await callback.message.edit_text(text, reply_markup=keyboard)  # type: ignore[union-attr]
