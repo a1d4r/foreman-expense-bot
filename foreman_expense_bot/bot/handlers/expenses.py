@@ -105,9 +105,16 @@ async def _clear_stale_and_resolve(
 
 
 @router.message(F.text == BTN_EXPENSE)
-async def expense_button_handler(message: Message, state: FSMContext) -> None:
-    """Clear any stale FSM state and show a hint."""
+async def expense_button_handler(
+    message: Message, state: FSMContext, project_repo: FromDishka[ProjectRepo], user_role: UserRole
+) -> None:
+    """Clear any stale FSM state, check active project, and show a hint."""
     await clear_fsm_keep_project(state)
+
+    project = await resolve_active_project(message, state, project_repo, user_role)
+    if project is None:
+        return
+
     await message.answer("Опишите расход текстом, например:\n<i>ламинат 85000</i>")
 
 

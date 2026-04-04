@@ -336,8 +336,21 @@ async def test_text_expense_sheets_error_on_confirm(
 # ------------------------------------------------------------------
 
 
-async def test_expense_button_hint(dp: Dispatcher, bot: AsyncMock, user: User) -> None:
-    """Pressing the '🧾 Расход' button shows a hint."""
+async def test_expense_button_no_active_project(
+    dp: Dispatcher, bot: AsyncMock, project_repo: AsyncMock, user: User
+) -> None:
+    """Pressing '🧾 Расход' without active project suggests project selection."""
+    project_repo.list_active.return_value = []
+    await dp.feed_update(bot, make_message_update("🧾 Расход", user))
+
+    last_msg = get_last_send_message(bot)
+    assert "нет активных" in last_msg.text.lower()
+
+
+async def test_expense_button_hint_with_project(
+    dp: Dispatcher, bot: AsyncMock, user: User, fsm_with_project: FSMContext
+) -> None:
+    """Pressing '🧾 Расход' with active project shows a hint."""
     await dp.feed_update(bot, make_message_update("🧾 Расход", user))
 
     last_msg = get_last_send_message(bot)
