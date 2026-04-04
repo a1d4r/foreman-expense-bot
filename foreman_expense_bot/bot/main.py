@@ -3,6 +3,7 @@ import asyncio
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.storage.redis import RedisStorage
 from aiogram.types import BotCommand, BotCommandScopeChat
 from dishka.integrations.aiogram import setup_dishka
@@ -89,7 +90,15 @@ async def _set_bot_commands(bot: Bot, foreman_ids: list[TelegramId]) -> None:
 
     # Extended menu — per foreman chat
     for foreman_id in foreman_ids:
-        await bot.set_my_commands(foreman_commands, scope=BotCommandScopeChat(chat_id=foreman_id))
+        try:
+            await bot.set_my_commands(
+                foreman_commands, scope=BotCommandScopeChat(chat_id=foreman_id)
+            )
+        except TelegramBadRequest:
+            logger.warning(
+                "Cannot set commands for foreman {}: chat not found (user hasn't messaged the bot yet)",
+                foreman_id,
+            )
 
     logger.info("Bot commands registered for {} foreman(s)", len(foreman_ids))
 
