@@ -83,7 +83,7 @@ filterwarnings = [
   "ignore::ImportWarning",
   "ignore::logfire._internal.config.LogfireNotConfiguredWarning",
 ]
-testpaths = ["foreman_expense_bot", "tests"]
+testpaths = ["tests"]
 xfail_strict = true
 
 # Extra options:
@@ -94,7 +94,6 @@ addopts = [
   "--strict-markers",
   "--tb=short",
   "--verbosity=2",
-  "--typeguard-packages=foreman_expense_bot",
   "--cov",
   "--junitxml=reports/junit.xml"
 ]

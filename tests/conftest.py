@@ -1,3 +1,7 @@
+from typeguard import install_import_hook
+
+install_import_hook(packages=["foreman_expense_bot"])
+
 from typing import TYPE_CHECKING
 
 from unittest.mock import AsyncMock
